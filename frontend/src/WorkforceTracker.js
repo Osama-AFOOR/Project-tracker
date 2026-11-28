@@ -297,15 +297,19 @@ const toggleActivityResource = (
 
 };
   
-  const uploadImage = async file => {
-        const formData = new FormData();
+  const uploadImage =
+    async file => {
 
-        formData.append(
-          "image",
-          file
-        );
+      const formData =
+        new FormData();
 
-        const response = await fetch(
+      formData.append(
+        "image",
+        file
+      );
+
+      const response =
+        await fetch(
           `${API_BASE}/upload`,
           {
             method: "POST",
@@ -313,11 +317,25 @@ const toggleActivityResource = (
           }
         );
 
+      if (
+        !response.ok
+      ) {
+        throw new Error(
+          "Upload failed"
+        );
+      }
+
       const data =
         await response.json();
 
+      if (!data.url) {
+        throw new Error(
+          "Image URL missing"
+        );
+      }
+
       return data.url;
-    };
+  };
   const saveRecord = async () => {
     try {
 
@@ -915,9 +933,10 @@ const toggleActivityResource = (
         );
 
       updateActivity(
-        index,
-        "photos",
-        urls
+        [
+          ...(activity.photos || []),
+          ...urls
+        ]
       );
 
     } catch (err) {
@@ -944,6 +963,69 @@ const toggleActivityResource = (
                     }
                     {" "}
                     file(s)
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "10px",
+                      marginTop: "10px"
+                    }}
+                  >
+                    {(activity.photos || []).map(
+                      (photo, photoIndex) => (
+                        <div
+                          key={photoIndex}
+                          style={{
+                            position: "relative"
+                          }}
+                        >
+                          <img
+                            src={photo}
+                            alt="Activity"
+                            style={{
+                              width: "100px",
+                              height: "100px",
+                              objectFit: "cover",
+                              borderRadius: "8px"
+                            }}
+                          />
+
+                          <button
+                            type="button"
+                            style={{
+                              position: "absolute",
+                              top: "-8px",
+                              right: "-8px",
+                              background: "#dc3545",
+                              width: "25px",
+                              height: "25px",
+                              borderRadius: "50%",
+                              padding: 0
+                            }}
+                            onClick={() => {
+
+                              const updatedPhotos =
+                                (
+                                  activity.photos || []
+                                ).filter(
+                                  (_, i) =>
+                                    i !== photoIndex
+                                );
+
+                              updateActivity(
+                                index,
+                                "photos",
+                                updatedPhotos
+                              );
+
+                            }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      )
+                    )}
                   </div>
                 </div>
 
