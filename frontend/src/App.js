@@ -41,7 +41,7 @@ function App() {
   const [selectedWorkRecord,setSelectedWorkRecord] = useState(null);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-
+  const [ workRecords,setWorkRecords] = useState([]);
   const [filters, setFilters] = useState({
     name: "",
     status: "",
@@ -1063,34 +1063,31 @@ const exportToPDF = async () => {
             <WorkRecordHistory
               token={token}
               role={role}
-
-              onViewRecord={
-                record => {
-
-                  setSelectedWorkRecord(
-                    record
-                  );
-
-                  setCurrentPage(
-                    "workRecordDetails"
-                  );
-
-                }
+              setWorkRecords={
+                setWorkRecords
               }
+              onViewRecord={record => {
 
-              onEditRecord={
-                record => {
+                setSelectedWorkRecord(
+                  record
+                );
 
-                  setEditingWorkRecord(
-                    record
-                  );
+                setCurrentPage(
+                  "workRecordDetails"
+                );
 
-                  setCurrentPage(
-                    "workforce"
-                  );
+              }}
+              onEditRecord={record => {
 
-                }
-              }
+                setEditingWorkRecord(
+                  record
+                );
+
+                setCurrentPage(
+                  "workforce"
+                );
+
+              }}
             />
             )}
 
@@ -1111,9 +1108,14 @@ const exportToPDF = async () => {
             "workRecordDetails" && (
 
             <WorkRecordDetails
-
               record={
                 selectedWorkRecord
+              }
+
+              records={workRecords}
+
+              onSelectRecord={
+                setSelectedWorkRecord
               }
 
               onBack={() =>
@@ -1121,7 +1123,6 @@ const exportToPDF = async () => {
                   "workHistory"
                 )
               }
-
             />
 
           )}

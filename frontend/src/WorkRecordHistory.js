@@ -9,7 +9,8 @@ export default function WorkRecordHistory({
   role,
   refreshKey = 0,
   onEditRecord,
-  onViewRecord
+  onViewRecord,
+  setWorkRecords
 }) {
   const [records, setRecords] =
     useState([]);
@@ -17,9 +18,6 @@ export default function WorkRecordHistory({
   const [loading, setLoading] =
     useState(false);
 
-  const [selectedRecord,
-    setSelectedRecord] =
-    useState(null);
 
   const [search, setSearch] =
     useState({
@@ -53,11 +51,24 @@ export default function WorkRecordHistory({
         const data =
           await res.json();
           console.log("WORK RECORDS:", data);
-        setRecords(
-          Array.isArray(data)
-            ? data
-            : []
-        );
+            const recordsData =
+              Array.isArray(data)
+                ? data
+                : [];
+
+            setRecords(recordsData);
+
+            if (setWorkRecords) {
+              setWorkRecords(
+                recordsData
+              );
+            }
+                      if (
+                        typeof window.setWorkRecords ===
+                        "function"
+                      ) {
+                        window.setWorkRecords(data);
+                      }
 
       } catch (err) {
   console.error(
@@ -480,272 +491,7 @@ export default function WorkRecordHistory({
         )}
       </div>
 
-      {selectedRecord && (
-        <div
-          style={{
-            position:
-              "fixed",
-            inset: 0,
-            background:
-              "rgba(0,0,0,.6)",
-            overflow:
-              "auto",
-            padding:
-              "30px"
-          }}
-        >
-          <div
-            style={{
-              background:
-                "#fff",
-              maxWidth:
-                "900px",
-              margin:
-                "auto",
-              padding:
-                "25px",
-              borderRadius:
-                "12px"
-            }}
-          >
-            <h2>
-              {
-                selectedRecord.taskTitle
-              }
-            </h2>
-
-            <p>
-              <strong>
-                Owner:
-              </strong>
-              {" "}
-              {
-                selectedRecord.owner
-              }
-            </p>
-
-            <p>
-              <strong>
-                Building:
-              </strong>
-              {" "}
-              {
-                selectedRecord.building
-              }
-            </p>
-
-            <p>
-              <strong>
-                Area:
-              </strong>
-              {" "}
-              {
-                selectedRecord.area
-              }
-            </p>
-
-            <p>
-              <strong>
-                Floor:
-              </strong>
-              {" "}
-              {
-                selectedRecord.floor
-              }
-            </p>
-
-            <p>
-              <strong>
-                Room:
-              </strong>
-              {" "}
-              {
-                selectedRecord.roomNo
-              }
-            </p>
-
-            <p>
-              <strong>
-                Description:
-              </strong>
-            </p>
-
-            <p>
-              {
-                selectedRecord.taskDescription
-              }
-            </p>
-
-            <h3>
-              Activities
-            </h3>
-
-            {selectedRecord.activities?.map(
-              (
-                activity,
-                idx
-              ) => (
-                <div
-                  key={idx}
-                  style={{
-                    border:
-                      "1px solid #eee",
-                    padding:
-                      "10px",
-                    marginBottom:
-                      "10px"
-                  }}
-                >
-                  <p>
-                  <strong>
-                    Time:
-                  </strong>
-                  {" "}
-                  {activity.fromTime}
-                  {" → "}
-                  {activity.toTime}
-                </p>
-                <p>
-                <strong>
-                  Resources:
-                </strong>
-              </p>
-
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: "6px",
-                  marginBottom: "10px"
-                }}
-              >
-                {Array.isArray(activity.resources) &&
-                  activity.resources.map(
-                    (resource, index) => (
-                    <span
-                      key={index}
-                      style={{
-                        background: "#eaf3ff",
-                        color: "#1976d2",
-                        padding: "4px 10px",
-                        borderRadius: "20px",
-                        fontSize: "12px",
-                        fontWeight: "600"
-                      }}
-                    >
-                      {resource.name || resource}
-                    </span>
-                  )
-                )}
-              </div>
-
-
-                  <p>
-                    <strong>
-                      Activity:
-                    </strong>
-                    {" "}
-                    {
-                      activity.activity
-                    }
-                  </p>
-
-                  <p>
-                    <strong>
-                      Progress:
-                    </strong>
-                    {" "}
-                    {
-                      activity.progress
-                    }
-                    %
-                  </p>
-
-                  <p>
-                    <strong>
-                      Status:
-                    </strong>
-                    {" "}
-                    {
-                      activity.status
-                    }
-                  </p>
-
-                  <p>
-                    <strong>
-                      Comments:
-                    </strong>
-                    {" "}
-                    {
-                      activity.comments
-                    }
-                  </p>
-                  {activity.photos?.length > 0 && (
-  <>
-    <p>
-      <strong>
-        Photos
-      </strong>
-    </p>
-
-    <div
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "10px"
-      }}
-    >
-      {activity.photos.map(
-        (
-          photo,
-          photoIndex
-        ) => (
-          <img
-            key={
-              photoIndex
-            }
-            src={photo}
-            alt="Activity"
-            style={{
-              width:
-                "120px",
-              height:
-                "120px",
-              objectFit:
-                "cover",
-              borderRadius:
-                "8px",
-              cursor:
-                "pointer"
-            }}
-            onClick={() =>
-              window.open(
-                photo,
-                "_blank"
-              )
-            }
-          />
-        )
-      )}
-    </div>
-  </>
-)}
-                </div>
-              )
-            )}
-
-            <button
-              onClick={() =>
-                setSelectedRecord(
-                  null
-                )
-              }
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+      
     </div>
   );
 }

@@ -2,19 +2,77 @@ import React from "react";
 
 export default function WorkRecordDetails({
   record,
-  onBack
+  records,
+  onBack,
+  onSelectRecord
 }) {
 
   if (!record) {
     return <p>No record selected.</p>;
   }
+const currentIndex =
+  records.findIndex(
+    r =>
+      r._id === record._id
+  );
 
+const previousRecord =
+  currentIndex > 0
+    ? records[
+        currentIndex - 1
+      ]
+    : null;
+
+const nextRecord =
+  currentIndex <
+  records.length - 1
+    ? records[
+        currentIndex + 1
+      ]
+    : null;
   return (
     <div style={{ padding: "20px" }}>
 
       <button onClick={onBack}>
         ← Back
       </button>
+<div
+  style={{
+    display: "flex",
+    justifyContent:
+      "space-between",
+    alignItems: "center",
+    marginBottom: "20px"
+  }}
+>
+  <button
+    disabled={!previousRecord}
+    onClick={() =>
+      onSelectRecord(
+        previousRecord
+      )
+    }
+  >
+    ◀ Previous
+  </button>
+
+  <div>
+    Record {currentIndex + 1}
+    {" / "}
+    {records.length}
+  </div>
+
+  <button
+    disabled={!nextRecord}
+    onClick={() =>
+      onSelectRecord(
+        nextRecord
+      )
+    }
+  >
+    Next ▶
+  </button>
+</div>
 
       <h2>
         {record.taskTitle}
