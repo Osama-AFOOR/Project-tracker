@@ -882,11 +882,13 @@ const toggleActivityResource = (
                               : "1px solid #ddd",
 
                           background:
-                            (
-                              activity.resources || []
-                            ).includes(
-                              resource._id
-                            )
+                              (
+                                activity.resources || []
+                              ).some(
+                                r =>
+                                  (r._id || r) ===
+                                  resource._id
+                              )
                               ? "#eaf3ff"
                               : "#fff",
 
@@ -941,12 +943,14 @@ const toggleActivityResource = (
           )
         );
 
-      updateActivity(
-        [
-          ...(activity.photos || []),
-          ...urls
-        ]
-      );
+  updateActivity(
+    index,
+    "photos",
+    [
+      ...(activity.photos || []),
+      ...urls
+    ]
+  );
 
     } catch (err) {
 
