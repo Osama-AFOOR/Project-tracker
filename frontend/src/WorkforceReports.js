@@ -300,21 +300,56 @@ const exportToExcel = async () => {
     }
   };
 
-  reportData.rows.forEach(
-    row => {
+Object.entries(
+  reportData.groupedDays
+).forEach(
+  ([date, activities]) => {
 
-      sheet.addRow([
-        row.time,
-        row.activity,
-        row.progress,
-        row.discipline,
-        row.owner,
-        row.status,
-        row.comments
-      ]);
+    const dateRow =
+      sheet.addRow([date]);
 
-    }
-  );
+    sheet.mergeCells(
+      `A${dateRow.number}:G${dateRow.number}`
+    );
+
+    dateRow.font = {
+      bold: true,
+      color: {
+        argb: "FFFFFFFF"
+      }
+    };
+
+    dateRow.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: "4472C4"
+      }
+    };
+
+    activities.forEach(
+      row => {
+
+        sheet.addRow([
+          row.time,
+          row.activity,
+          row.progress,
+          row.discipline,
+          row.owner,
+          row.status,
+          row.comments
+        ]);
+
+      }
+    );
+
+    sheet.addRow([
+      `Daily Activities: ${activities.length}`
+    ]);
+
+    sheet.addRow([]);
+  }
+);
 
   sheet.columns.forEach(
     column => {
@@ -380,21 +415,61 @@ const exportToPDF = () => {
     32
   );
 
-  autoTable(doc, {
-    startY: 40,
+let currentY = 40;
 
-    head: [[
-      "Time",
-      "Activity",
-      "Progress",
-      "Discipline",
-      "Owner",
-      "Status",
-      "Comments"
-    ]],
+Object.entries(
+  reportData.groupedDays
+).forEach(
+  ([date, activities]) => {
 
-    body:
-      reportData.rows.map(
+    doc.setFillColor(
+      68,
+      114,
+      196
+    );
+
+    doc.rect(
+      10,
+      currentY,
+      270,
+      8,
+      "F"
+    );
+
+    doc.setTextColor(
+      255,
+      255,
+      255
+    );
+
+    doc.text(
+      date,
+      14,
+      currentY + 5.5
+    );
+
+    doc.setTextColor(
+      0,
+      0,
+      0
+    );
+
+    currentY += 12;
+
+    autoTable(doc, {
+      startY: currentY,
+
+      head: [[
+        "Time",
+        "Activity",
+        "Progress",
+        "Discipline",
+        "Owner",
+        "Status",
+        "Comments"
+      ]],
+
+      body: activities.map(
         row => [
           row.time,
           row.activity,
@@ -405,7 +480,13 @@ const exportToPDF = () => {
           row.comments
         ]
       )
-  });
+    });
+
+    currentY =
+      doc.lastAutoTable
+        .finalY + 15;
+  }
+);
 
   doc.save(
     `DailyTracker_${reportData.resource.name}_${selectedDate}.pdf`
