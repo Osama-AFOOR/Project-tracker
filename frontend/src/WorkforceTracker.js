@@ -225,37 +225,46 @@ useEffect(() => {
     ).padStart(2, "0")}`;
   };
   const updateActivity = (
-  index,
-  field,
-  value
-) => {
+    index,
+    field,
+    value
+  ) => {
 
-  const updated = [
-    ...record.activities
-  ];
+    const updated = [
+      ...(record.activities || [])
+    ];
 
-  updated[index][field] =
-    value;
-
-  if (
-    field === "fromTime" ||
-    field === "duration"
-  ) {
-
-    updated[index].toTime =
-      calculateEndTime(
-        updated[index].fromTime,
-        updated[index].duration
+    if (!updated[index]) {
+      console.error(
+        "Activity not found",
+        index
       );
+      return;
+    }
 
-  }
+    updated[index] = {
+      ...updated[index],
+      [field]: value
+    };
 
-  setRecord({
-    ...record,
-    activities: updated
-  });
+    if (
+      field === "fromTime" ||
+      field === "duration"
+    ) {
+      updated[index].toTime =
+        calculateEndTime(
+          updated[index].fromTime,
+          updated[index].duration
+        );
+    }
 
-};
+    setRecord(prev => ({
+      ...prev,
+      activities: updated
+    }));
+
+  };
+
       
 const toggleActivityResource = (
   activityIndex,
