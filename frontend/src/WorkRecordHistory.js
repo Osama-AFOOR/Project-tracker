@@ -8,7 +8,8 @@ export default function WorkRecordHistory({
   token,
   role,
   refreshKey = 0,
-  onEditRecord
+  onEditRecord,
+  onViewRecord
 }) {
   const [records, setRecords] =
     useState([]);
@@ -436,12 +437,13 @@ export default function WorkRecordHistory({
                       "10px"
                   }}
                 >
-                  <button
-                onClick={() =>
-                    setSelectedRecord(record)
-                }
+                <button
+                  onClick={() =>
+                    onViewRecord &&
+                    onViewRecord(record)
+                  }
                 >
-                View
+                  View
                 </button>
 
                 <button

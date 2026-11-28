@@ -25,6 +25,7 @@ import WorkforceManagement from "./WorkforceManagement";
 
 import WorkRecordHistory from "./WorkRecordHistory";
 import WorkforceReports from "./WorkforceReports";
+import WorkRecordDetails from "./WorkRecordDetails";
 ChartJS.register(ArcElement, Tooltip, Legend);
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
@@ -37,6 +38,7 @@ function App() {
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [editingWorkRecord, setEditingWorkRecord] =
   useState(null);
+  const [selectedWorkRecord,setSelectedWorkRecord] = useState(null);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
@@ -1058,10 +1060,26 @@ const exportToPDF = async () => {
           {/* ✅ Work force hisory */}
             {currentPage ===
               "workHistory" && (
-              <WorkRecordHistory
-                token={token}
-                role={role}
-                onEditRecord={record => {
+            <WorkRecordHistory
+              token={token}
+              role={role}
+
+              onViewRecord={
+                record => {
+
+                  setSelectedWorkRecord(
+                    record
+                  );
+
+                  setCurrentPage(
+                    "workRecordDetails"
+                  );
+
+                }
+              }
+
+              onEditRecord={
+                record => {
 
                   setEditingWorkRecord(
                     record
@@ -1071,8 +1089,9 @@ const exportToPDF = async () => {
                     "workforce"
                   );
 
-                }}
-              />
+                }
+              }
+            />
             )}
 
           {/* ✅ Work force Report */}
@@ -1086,7 +1105,26 @@ const exportToPDF = async () => {
           {currentPage === "adminPanel" && role === "Admin" && (
             <AdministrationCenter token={token} />
           )}
+          
+           {/* ✅ Work record details page */}
+          {currentPage ===
+            "workRecordDetails" && (
 
+            <WorkRecordDetails
+
+              record={
+                selectedWorkRecord
+              }
+
+              onBack={() =>
+                setCurrentPage(
+                  "workHistory"
+                )
+              }
+
+            />
+
+          )}
           {/* ✅ UpdateTask dedicated page */}
           {currentPage === "updateTask" && selectedTaskId && (
             <UpdateTask 
