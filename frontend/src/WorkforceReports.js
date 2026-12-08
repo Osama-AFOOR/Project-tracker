@@ -43,6 +43,22 @@ const [toDate, setToDate] =
       .toISOString()
       .split("T")[0]
   );
+
+  const [ownerFilter, setOwnerFilter] =
+  useState("");
+
+const [disciplineFilter, setDisciplineFilter] =
+  useState("");
+
+const [buildingFilter, setBuildingFilter] =
+  useState("");
+
+const [areaFilter, setAreaFilter] =
+  useState("");
+
+const [roomFilter, setRoomFilter] =
+  useState("");
+
   const [
     selectedResource,
     setSelectedResource
@@ -93,21 +109,30 @@ const [toDate, setToDate] =
 
   const reportData = useMemo(() => {
 
-    if (!selectedResource)
-      return null;
+    if (
+  reportType !== "activities" &&
+  !selectedResource
+) {
+  return null;
+}
 
-    const resource =
-      resources.find(
-        r =>
-          r._id ===
-          selectedResource
-      );
+const resource =
+  resources.find(
+    r =>
+      r._id ===
+      selectedResource
+  ) || null;
 
-    if (!resource)
-      return null;
+if (
+  reportType !== "activities" &&
+  !resource
+) {
+  return null;
+}
 
     const rows = [];
     const groupedDays = {};
+     const activityRows = [];
     records.forEach(record => {
 
       const recordDate =
@@ -136,17 +161,21 @@ const [toDate, setToDate] =
       ).forEach(activity => {
 
         const assigned =
-          (
-            activity.resources ||
-            []
-          ).some(
-            r =>
-              (r._id || r) ===
-              selectedResource
-          );
+(
+  activity.resources ||
+  []
+).some(
+  r =>
+    (r._id || r) ===
+    selectedResource
+);
 
-        if (!assigned)
-          return;
+if (
+  reportType !== "activities" &&
+  !assigned
+) {
+  return;
+}
 
       const row = {
   date: recordDate,
@@ -176,6 +205,43 @@ const [toDate, setToDate] =
 };
 
 rows.push(row);
+activityRows.push({
+
+  date: recordDate,
+
+  time:
+    `${activity.fromTime || ""}
+     -
+     ${activity.toTime || ""}`,
+
+  activity:
+    activity.activity,
+
+  progress:
+    activity.progress,
+
+  discipline:
+    activity.discipline,
+
+  owner:
+    record.owner,
+
+  building:
+    record.building || "",
+
+  area:
+    record.area || "",
+
+  room:
+    record.roomNo || "",
+
+  status:
+    activity.status,
+
+  comments:
+    activity.comments
+
+});
 
 if (!groupedDays[recordDate]) {
   groupedDays[recordDate] = [];
@@ -210,21 +276,83 @@ groupedDays[recordDate].push(
           "Blocked"
       ).length;
 
-        return {
-        resource,
-        rows,
-        groupedDays,
-        completed,
-        ongoing,
-        blocked
-        };
+      const filteredActivities =
+  activityRows.filter(
+    activity => {
 
-  }, [
-    selectedDate,
-    selectedResource,
-    records,
-    resources
-  ]);
+      const ownerMatch =
+        !ownerFilter ||
+        activity.owner
+          .toLowerCase()
+          .includes(
+            ownerFilter.toLowerCase()
+          );
+
+      const disciplineMatch =
+        !disciplineFilter ||
+        activity.discipline ===
+          disciplineFilter;
+
+      const buildingMatch =
+        !buildingFilter ||
+        activity.building
+          .toLowerCase()
+          .includes(
+            buildingFilter.toLowerCase()
+          );
+
+      const areaMatch =
+        !areaFilter ||
+        activity.area
+          .toLowerCase()
+          .includes(
+            areaFilter.toLowerCase()
+          );
+
+      const roomMatch =
+        !roomFilter ||
+        activity.room
+          .toLowerCase()
+          .includes(
+            roomFilter.toLowerCase()
+          );
+
+      return (
+        ownerMatch &&
+        disciplineMatch &&
+        buildingMatch &&
+        areaMatch &&
+        roomMatch
+      );
+
+    }
+  );
+   return {
+  resource,
+  rows,
+  activityRows,
+  filteredActivities,
+  groupedDays,
+  completed,
+  ongoing,
+  blocked
+};
+
+
+}, [
+  selectedDate,
+  selectedResource,
+  reportType,
+  fromDate,
+  toDate,
+  ownerFilter,
+  disciplineFilter,
+  buildingFilter,
+  areaFilter,
+  roomFilter,
+  records,
+  resources
+]);
 const exportToExcel = async () => {
 
   if (!reportData) return;
@@ -554,12 +682,17 @@ Object.entries(
                 }
             >
                 <option value="daily">
-                Daily Report
+                 Daily Report
                 </option>
 
                 <option value="period">
-                Period Report
+                 Period Report
                 </option>
+
+                <option value="activities">
+                  Activity Register Report
+                </option>
+
             </select>
             </div>
 
@@ -616,6 +749,135 @@ Object.entries(
                 </div>
             </>
             )}
+
+          {reportType === "activities" && (
+            <>
+              <div>
+                <label>
+                  From Date
+                </label>
+
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={e =>
+                    setFromDate(
+                      e.target.value
+                    )
+                  }
+                />
+              </div>
+
+              <div>
+                <label>
+                  To Date
+                </label>
+
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={e =>
+                    setToDate(
+                      e.target.value
+                    )
+                  }
+                />
+              </div>
+
+              <div>
+                <label>
+                  Owner
+                </label>
+
+                <input
+                  value={ownerFilter}
+                  onChange={e =>
+                    setOwnerFilter(
+                      e.target.value
+                    )
+                  }
+                />
+              </div>
+
+              <div>
+                <label>
+                  Discipline
+                </label>
+
+                <select
+                  value={
+                    disciplineFilter
+                  }
+                  onChange={e =>
+                    setDisciplineFilter(
+                      e.target.value
+                    )
+                  }
+                >
+                  <option value="">
+                    All
+                  </option>
+
+                  <option value="Electrical">
+                    Electrical
+                  </option>
+
+                  <option value="Mechanical">
+                    Mechanical
+                  </option>
+
+                  <option value="Other">
+                    Other
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label>
+                  Building
+                </label>
+
+                <input
+                  value={buildingFilter}
+                  onChange={e =>
+                    setBuildingFilter(
+                      e.target.value
+                    )
+                  }
+                />
+              </div>
+
+              <div>
+                <label>
+                  Area
+                </label>
+
+                <input
+                  value={areaFilter}
+                  onChange={e =>
+                    setAreaFilter(
+                      e.target.value
+                    )
+                  }
+                />
+              </div>
+
+              <div>
+                <label>
+                  Room
+                </label>
+
+                <input
+                  value={roomFilter}
+                  onChange={e =>
+                    setRoomFilter(
+                      e.target.value
+                    )
+                  }
+                />
+              </div>
+            </>
+          )}
 
           <div>
             <label>
