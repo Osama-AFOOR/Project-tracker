@@ -9,106 +9,130 @@ import autoTable from "jspdf-autotable";
 ChartJS.register(ArcElement, Tooltip, Legend);
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 const blankFilters = () => ({ name: "", status: "", area: "", floor: "", roomNo: "" });
-const imageList = (task) => {
+const safe = (value) => String(value ?? "");
+const dateKey = (value) => value ? String(value).slice(0, 10) : "";
+const imagesOf = (task) => {
   if (Array.isArray(task.imageUrl)) return task.imageUrl.filter(Boolean);
   if (Array.isArray(task.images)) return task.images.filter(Boolean);
   return task.imageUrl ? [task.imageUrl] : [];
 };
-const dateKey = (date) => date ? String(date).slice(0, 10) : "";
-const safe = (value) => String(value ?? "");
-const getBase64Image = async (url) => {
+const imageData = async (url) => {
   try {
     const response = await fetch(url);
     if (!response.ok) return null;
     const blob = await response.blob();
     return await new Promise((resolve) => {
       const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result);
+      reader.onload = () => resolve(reader.result);
       reader.onerror = () => resolve(null);
       reader.readAsDataURL(blob);
     });
-  } catch (error) { console.warn("Image unavailable for export", error); return null; }
+  } catch (error) { console.warn("Image unavailable", error); return null; }
 };
-const getImageFormat = (base64) => /^data:image\/png/i.test(base64) ? "PNG" : "JPEG";
+const imageFormat = (data) => /^data:image\/png/i.test(data) ? "PNG" : "JPEG";
+const matches = (value, query) => !query || safe(value).toLowerCase().includes(query.trim().toLowerCase());
 
 export default function ProjectDashboard({ token, tasks = [], loadAllTasks, onViewTask }) {
   const [filters, setFilters] = useState(blankFilters);
+  const [appliedFilters, setAppliedFilters] = useState(blankFilters);
+  const [searchResults, setSearchResults] = useState(null);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [sortBy, setSortBy] = useState("critical");
-  const [searchResults, setSearchResults] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const sourceTasks = searchResults === null ? tasks : searchResults;
+  // This is the single source for cards, chart, list, Excel, and PDF.
+  // Search fields only take effect after the user clicks Search.
   const visibleTasks = useMemo(() => {
-    const list = sourceTasks.filter((task) => {
+    const source = searchResults === null ? tasks : searchResults;
+    const result = source.filter((task) => {
       const date = dateKey(task.addDate);
-      return (!startDate || date >= startDate) && (!endDate || date <= endDate);
+      return (!startDate || date >= startDate) && (!endDate || date <= endDate) &&
+        matches(task.title, appliedFilters.name) &&
+        matches(task.status, appliedFilters.status) &&
+        matches(task.area, appliedFilters.area) &&
+        matches(task.floor, appliedFilters.floor) &&
+        matches(task.roomNo, appliedFilters.roomNo);
     });
-    list.sort((a, b) => {
+    result.sort((a, b) => {
       if (sortBy === "date") return dateKey(b.addDate).localeCompare(dateKey(a.addDate));
       if (sortBy === "status") return safe(a.status).localeCompare(safe(b.status));
       if (sortBy === "critical") return Number(Boolean(b.isCritical)) - Number(Boolean(a.isCritical));
       return 0;
     });
-    return list;
-  }, [sourceTasks, startDate, endDate, sortBy]);
+    return result;
+  }, [tasks, searchResults, appliedFilters, startDate, endDate, sortBy]);
 
   const stats = useMemo(() => ({
     total: visibleTasks.length,
-    completed: visibleTasks.filter((t) => t.status === "Completed").length,
-    progress: visibleTasks.filter((t) => t.status === "In Progress").length,
-    open: visibleTasks.filter((t) => t.status === "Open").length,
-    critical: visibleTasks.filter((t) => t.isCritical).length
+    completed: visibleTasks.filter((task) => task.status === "Completed").length,
+    progress: visibleTasks.filter((task) => task.status === "In Progress").length,
+    open: visibleTasks.filter((task) => task.status === "Open").length,
+    critical: visibleTasks.filter((task) => task.isCritical).length
   }), [visibleTasks]);
   const chartData = {
     labels: ["Completed", "In Progress", "Open"],
-    datasets: [{
-      data: [stats.completed, stats.progress, stats.open],
+    datasets: [{ data: [stats.completed, stats.progress, stats.open],
       backgroundColor: ["#0d9488", "#f59e0b", "#ef4444"],
-      borderColor: "#fff", borderWidth: 3, hoverOffset: 5
-    }]
+      borderColor: "#fff", borderWidth: 3, hoverOffset: 5 }]
   };
-  const chartOptions = {
-    responsive: true, maintainAspectRatio: false, cutout: "67%",
-    plugins: { legend: { position: "bottom", labels: { usePointStyle: true, padding: 15, color: "#475569" } } }
-  };
+  const chartOptions = { responsive: true, maintainAspectRatio: false, cutout: "67%",
+    plugins: { legend: { position: "bottom", labels: { usePointStyle: true, padding: 15, color: "#475569" } } } };
+  const filterDetails = [
+    ["Task Name", appliedFilters.name || "All"],
+    ["Status", appliedFilters.status || "All"],
+    ["Area", appliedFilters.area || "All"],
+    ["Floor", appliedFilters.floor || "All"],
+    ["Room", appliedFilters.roomNo || "All"],
+    ["From Date", startDate || "All"],
+    ["To Date", endDate || "All"]
+  ];
+  const summaryRows = [
+    ["Total Tasks", stats.total], ["Completed", stats.completed],
+    ["In Progress", stats.progress], ["Open", stats.open],
+    ["Critical Tasks", stats.critical],
+    ["Completion %", stats.total ? `${Math.round(stats.completed / stats.total * 100)}%` : "0%"]
+  ];
   const updateFilter = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
   const handleSearch = async () => {
+    if (busy) return;
     setBusy(true); setError("");
     try {
       const params = new URLSearchParams();
-      Object.entries(filters).forEach(([key, value]) => { if (value.trim()) params.append(key, value.trim()); });
-      const response = await fetch(`${API_URL}/tasks/search?${params.toString()}`, { headers: { Authorization: token } });
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value.trim()) params.append(key, value.trim());
+      });
+      const response = await fetch(`${API_URL}/tasks/search?${params.toString()}`, {
+        headers: { Authorization: token }
+      });
       if (!response.ok) throw new Error("Task search failed.");
       const data = await response.json();
-      setSearchResults(Array.isArray(data) ? data : []);
-    } catch (err) { setError(err.message); }
+      if (!Array.isArray(data)) throw new Error("Unexpected search response.");
+      setSearchResults(data);
+      setAppliedFilters({ ...filters });
+    } catch (err) { setError(err.message || "Search failed."); }
     finally { setBusy(false); }
   };
   const handleReset = () => {
-    setFilters(blankFilters()); setStartDate(""); setEndDate("");
-    setSortBy("critical"); setSearchResults(null); setError("");
+    setFilters(blankFilters()); setAppliedFilters(blankFilters());
+    setSearchResults(null); setStartDate(""); setEndDate("");
+    setSortBy("critical"); setError("");
     if (loadAllTasks) loadAllTasks();
   };
 
   const exportToExcel = async () => {
-    if (!visibleTasks.length) { window.alert("No tasks available"); return; }
+    if (!visibleTasks.length) { window.alert("No matching tasks to export."); return; }
     setBusy(true);
     try {
       const workbook = new ExcelJS.Workbook();
       const summary = workbook.addWorksheet("Summary");
-      summary.columns = [{ width: 35 }, { width: 24 }];
-      summary.addRows([
-        ["Total Tasks", stats.total], ["Completed", stats.completed],
-        ["In Progress", stats.progress], ["Open", stats.open],
-        ["Critical", stats.critical], ["Generated", new Date().toLocaleString()]
-      ]);
+      summary.columns = [{ width: 35 }, { width: 25 }];
+      summary.addRows([...summaryRows, ["Generated", new Date().toLocaleString()], ...filterDetails]);
       summary.getColumn(1).font = { bold: true };
       const sheet = workbook.addWorksheet("Task Report");
       sheet.columns = [
-        ...Array.from({ length: 5 }, (_, index) => ({ header: `Image ${index + 1}`, width: 18 })),
+        ...Array.from({ length: 5 }, (_, i) => ({ header: `Image ${i + 1}`, width: 18 })),
         { header: "Title", key: "title", width: 30 },
         { header: "Description", key: "description", width: 45 },
         { header: "Status", key: "status", width: 18 },
@@ -129,19 +153,18 @@ export default function ProjectDashboard({ token, tasks = [], loadAllTasks, onVi
           floor: task.floor || "", room: task.roomNo || "", date: dateKey(task.addDate)
         });
         row.height = 70;
-        const images = imageList(task).slice(0, 5);
-        for (let i = 0; i < images.length; i++) {
-          const data = await getBase64Image(images[i]);
+        const photos = imagesOf(task).slice(0, 5);
+        for (let i = 0; i < photos.length; i++) {
+          const data = await imageData(photos[i]);
           if (!data) continue;
           try {
-            const format = getImageFormat(data);
-            const imageId = workbook.addImage({ base64: data, extension: format === "PNG" ? "png" : "jpeg" });
-            sheet.addImage(imageId, { tl: { col: i, row: row.number - 1 }, ext: { width: 80, height: 80 } });
-          } catch (error) { console.warn("Skipped unsupported image", error); }
+            const id = workbook.addImage({ base64: data, extension: imageFormat(data) === "PNG" ? "png" : "jpeg" });
+            sheet.addImage(id, { tl: { col: i, row: row.number - 1 }, ext: { width: 80, height: 80 } });
+          } catch (err) { console.warn("Skipped unsupported image", err); }
         }
       }
-      const criticalSheet = workbook.addWorksheet("Critical Tasks");
-      criticalSheet.columns = [
+      const critical = workbook.addWorksheet("Critical Tasks");
+      critical.columns = [
         { header: "Title", key: "title", width: 30 },
         { header: "Description", key: "description", width: 40 },
         { header: "Status", key: "status", width: 16 },
@@ -149,20 +172,20 @@ export default function ProjectDashboard({ token, tasks = [], loadAllTasks, onVi
         { header: "Area", key: "area", width: 18 },
         { header: "Room", key: "room", width: 16 }
       ];
-      criticalSheet.getRow(1).font = { bold: true };
-      visibleTasks.filter((task) => task.isCritical).forEach((task) => criticalSheet.addRow({
+      critical.getRow(1).font = { bold: true };
+      visibleTasks.filter((task) => task.isCritical).forEach((task) => critical.addRow({
         title: task.title, description: task.description, status: task.status,
         responsible: task.responsible, area: task.area, room: task.roomNo
       }));
       const buffer = await workbook.xlsx.writeBuffer();
       saveAs(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-        `ProjectTracker_${dateKey(new Date().toISOString())}.xlsx`);
-    } catch (error) { console.error(error); window.alert("Error generating Excel report"); }
+        `ProjectTracker_Filtered_${dateKey(new Date().toISOString())}.xlsx`);
+    } catch (err) { console.error(err); window.alert("Excel export failed."); }
     finally { setBusy(false); }
   };
 
   const exportToPDF = async () => {
-    if (!visibleTasks.length) { window.alert("No tasks available"); return; }
+    if (!visibleTasks.length) { window.alert("No matching tasks to export."); return; }
     setBusy(true);
     try {
       const doc = new jsPDF("p", "mm", "a4");
@@ -171,15 +194,10 @@ export default function ProjectDashboard({ token, tasks = [], loadAllTasks, onVi
       doc.text("PROJECT TRACKER REPORT", 15, 25);
       doc.setFontSize(10); doc.setTextColor(70);
       doc.text(`Generated: ${new Date().toLocaleString()}`, 15, 35);
-      doc.setFontSize(14); doc.text("Executive Summary", 15, 50);
+      doc.setFontSize(14); doc.text("Filtered Task Summary", 15, 50);
       autoTable(doc, {
-        startY: 55, head: [["Metric", "Value"]],
-        body: [
-          ["Total Tasks", stats.total], ["Completed", stats.completed],
-          ["In Progress", stats.progress], ["Open", stats.open],
-          ["Critical Tasks", stats.critical],
-          ["Completion %", stats.total ? `${Math.round(stats.completed / stats.total * 100)}%` : "0%"]
-        ],
+        startY: 55, head: [["Metric / Filter", "Value"]],
+        body: [...summaryRows, ...filterDetails],
         headStyles: { fillColor: [37, 99, 235] }
       });
       for (const task of visibleTasks) {
@@ -190,61 +208,56 @@ export default function ProjectDashboard({ token, tasks = [], loadAllTasks, onVi
           doc.rect(0, 0, 210, 12, "F");
           doc.setTextColor(255); doc.setFontSize(11);
           doc.text("CRITICAL TASK", 10, 8);
-          doc.setTextColor(0);
         }
         doc.setFontSize(17); doc.setTextColor(23, 54, 93);
         const titleLines = doc.splitTextToSize(safe(task.title || "Untitled Task"), 180);
-        doc.text(titleLines, 15, y);
-        y += titleLines.length * 8 + 6;
+        if (y + titleLines.length * 8 > pageHeight - 20) { doc.addPage(); y = 20; }
+        doc.text(titleLines, 15, y); y += titleLines.length * 8 + 6;
         doc.setFontSize(10); doc.setTextColor(50);
         const metadata = [
           ["Status", task.status], ["Responsible", task.responsible],
           ["Area", task.area], ["Floor", task.floor],
           ["Room No", task.roomNo], ["Date Added", dateKey(task.addDate)]
         ];
-        metadata.forEach(([label, value]) => {
+        for (const [label, value] of metadata) {
           const lines = doc.splitTextToSize(`${label}: ${safe(value)}`, 180);
           if (y + lines.length * 5 > pageHeight - 18) { doc.addPage(); y = 20; }
-          doc.text(lines, 15, y);
-          y += lines.length * 5 + 2;
-        });
+          doc.text(lines, 15, y); y += lines.length * 5 + 2;
+        }
         if (y > pageHeight - 35) { doc.addPage(); y = 20; }
         y += 5; doc.setFontSize(14); doc.text("Description", 15, y); y += 8;
         doc.setFontSize(10);
-        const description = doc.splitTextToSize(safe(task.description), 180);
-        for (const line of description) {
+        for (const line of doc.splitTextToSize(safe(task.description), 180)) {
           if (y > pageHeight - 17) { doc.addPage(); y = 20; }
           doc.text(line, 15, y); y += 5;
         }
         y += 10;
         if (y > pageHeight - 30) { doc.addPage(); y = 20; }
         doc.setFontSize(14); doc.text("Photos", 15, y); y += 9;
-        const images = imageList(task).slice(0, 5);
-        if (!images.length) { doc.setFontSize(10); doc.text("No photos", 15, y); continue; }
+        const photos = imagesOf(task).slice(0, 5);
+        if (!photos.length) { doc.setFontSize(10); doc.text("No photos", 15, y); continue; }
         let column = 0;
-        for (const url of images) {
-          const data = await getBase64Image(url);
+        for (const url of photos) {
+          const data = await imageData(url);
           if (!data) continue;
           if (y + 60 > pageHeight - 15) { doc.addPage(); y = 20; column = 0; }
-          const x = 15 + column * 90;
-          try {
-            doc.addImage(data, getImageFormat(data), x, y, 80, 60);
-          } catch (error) { console.warn("Skipped unsupported PDF image", error); }
+          try { doc.addImage(data, imageFormat(data), 15 + column * 90, y, 80, 60); }
+          catch (err) { console.warn("Skipped unsupported PDF image", err); }
           column += 1;
           if (column === 2) { column = 0; y += 70; }
         }
       }
-      doc.save(`ProjectTracker_${dateKey(new Date().toISOString())}.pdf`);
-    } catch (error) { console.error(error); window.alert("PDF generation failed"); }
+      doc.save(`ProjectTracker_Filtered_${dateKey(new Date().toISOString())}.pdf`);
+    } catch (err) { console.error(err); window.alert("PDF export failed."); }
     finally { setBusy(false); }
   };
 
   const summary = [
-    { label: "Total Tasks", value: stats.total, color: "#2563eb", tint: "#eff6ff" },
-    { label: "Completed", value: stats.completed, color: "#0d9488", tint: "#ecfdf5" },
-    { label: "In Progress", value: stats.progress, color: "#d97706", tint: "#fffbeb" },
-    { label: "Open", value: stats.open, color: "#dc2626", tint: "#fef2f2" },
-    { label: "Critical", value: stats.critical, color: "#7c3aed", tint: "#f5f3ff" }
+    { label: "Total Tasks", value: stats.total, color: "#2563eb" },
+    { label: "Completed", value: stats.completed, color: "#0d9488" },
+    { label: "In Progress", value: stats.progress, color: "#d97706" },
+    { label: "Open", value: stats.open, color: "#dc2626" },
+    { label: "Critical", value: stats.critical, color: "#7c3aed" }
   ];
   return (
     <div className="pd-root">
@@ -299,7 +312,7 @@ export default function ProjectDashboard({ token, tasks = [], loadAllTasks, onVi
             <label>From Date<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
             <label>To Date<input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
           </div>
-          <p style={{ color: "#64748b", fontSize: 12 }}>Date changes automatically update the dashboard and exported tasks.</p>
+          <p style={{ color: "#64748b", fontSize: 12 }}>Exports contain only the matching tasks currently shown in the dashboard.</p>
           <div className="pd-toolbar">
             <button type="button" className="pd-primary" disabled={busy} onClick={exportToExcel}>Export Excel</button>
             <button type="button" className="pd-green" disabled={busy} onClick={exportToPDF}>Export PDF</button>
@@ -335,21 +348,23 @@ export default function ProjectDashboard({ token, tasks = [], loadAllTasks, onVi
           <button type="button" className="pd-primary" disabled={busy} onClick={handleSearch}>{busy ? "Working..." : "Search"}</button>
           <button type="button" className="pd-secondary" onClick={handleReset}>Reset Filters</button>
         </div>
+        {searchResults !== null && <p role="status" style={{ color: "#18745b", fontSize: 13 }}>
+          Search applied. {visibleTasks.length} matching task(s) will be exported.
+        </p>}
         {error && <p role="alert" style={{ color: "#b91c1c" }}>{error}</p>}
       </section>
       <section aria-label="Task list">
         <h2 className="pd-section-title">Tasks ({visibleTasks.length})</h2>
         {visibleTasks.length ? <div className="pd-task-grid">
           {visibleTasks.map((task, index) => {
-            const images = imageList(task);
-            const status = safe(task.status || "Unknown");
+            const photos = imagesOf(task);
             return <article className="pd-card pd-task" key={task._id || task.id || index} style={task.isCritical ? { borderColor: "#fca5a5" } : {}}>
-              <div className="pd-task-image">{images.length ? <img src={images[0]} alt={task.title || "Task"} loading="lazy" /> : "No Image"}</div>
+              <div className="pd-task-image">{photos.length ? <img src={photos[0]} alt={task.title || "Task"} loading="lazy" /> : "No Image"}</div>
               <div className="pd-task-body">
                 <div className="pd-meta"><span>{dateKey(task.addDate) || "No date"}</span><span>Room {task.roomNo || "N/A"}</span></div>
                 <h3 className="pd-task-title">{task.title || "Untitled Task"}</h3>
                 <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 12 }}>
-                  <span className="pd-badge">{status}</span>
+                  <span className="pd-badge">{task.status || "Unknown"}</span>
                   {task.isCritical && <span className="pd-badge" style={{ color: "#b91c1c", background: "#fef2f2" }}>Critical</span>}
                 </div>
                 <p className="pd-desc">{task.description || "No description provided."}</p>
