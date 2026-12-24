@@ -60,6 +60,12 @@ function TaskDetails({ taskId, onBack, setCurrentPage }) {
   }, [selectedIndex, selectedImages]);
 
   if (!task) return <p>Loading task...</p>;
+  const currentUserId = (() => {
+    try { return String(JSON.parse(atob(localStorage.getItem("token").split(".")[1])).id || ""); }
+    catch { return ""; }
+  })();
+  const ownTask = Boolean(currentUserId) && String(task.createdBy?._id || task.createdBy || "") === currentUserId;
+  const canEditTask = role === "Admin" || role === "Approver" || (role === "Editor" && ownTask);
 
   // ✅ Lightbox helpers
   const openImage = (images, index) => { setSelectedImages(images); setSelectedIndex(index); };
@@ -206,7 +212,7 @@ function TaskDetails({ taskId, onBack, setCurrentPage }) {
       <button onClick={onBack} style={{ marginTop: "20px" }}>Back to Dashboard</button>
 
       {/* ✅ Show Edit Task button only for roles that can edit */}
-      {(role === "Admin" || role === "Editor" || role === "Approver") && (
+      {canEditTask && (
         <button onClick={() => setCurrentPage("updateTask")} style={{ marginTop: "10px" }}>
           Edit Task
         </button>
@@ -282,7 +288,7 @@ function TaskDetails({ taskId, onBack, setCurrentPage }) {
         )}
 
         {/* ✅ Add Comment (Admins & Editors only) */}
-        {(role === "Admin" || role === "Editor") && (
+        {["Admin", "Approver", "Editor", "Viewer"].includes(role) && (
           <div className="add-comment-container">
             <h4>Add Comment</h4>
             <textarea

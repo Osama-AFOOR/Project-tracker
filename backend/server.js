@@ -29,15 +29,16 @@ mongoose.connect(process.env.MONGO_URI || "mongodb://localhost:27017/projectlog"
   .then(() => console.log("MongoDB connected"))
   .catch((err) => console.error("MongoDB connection error:", err));
 
-function auth(req, res, next) {
+async function auth(req, res, next) {
   const token = req.headers["authorization"];
   if (!token) return res.status(401).json({ error: "No token" });
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id).select("role");
+    if (!user) return res.status(401).json({ error: "Account not found" });
+    req.user = { id: String(user._id), role: user.role };
     next();
-  } catch {
-    return res.status(401).json({ error: "Invalid token" });
-  }
+  } catch (err) { return res.status(401).json({ error: "Invalid token" }); }
 }
 function authorizeRoles(...roles) {
   return (req, res, next) => {
@@ -100,7 +101,7 @@ app.post("/upload", upload.single("image"), async (req, res) => {
   }
 });
 
-app.post("/tasks", auth, async (req, res) => {
+app.post("/tasks", auth, authorizeRoles("Admin", "Editor"), async (req, res) => {
   try {
     const task = await new Task({ ...req.body, createdBy: req.user.id }).save();
     await logActivity(req.user.id, "add-task", `Task "${task.title}" created`);
@@ -176,7 +177,7 @@ app.post("/tasks/:id/comments", auth, async (req, res) => {
     return res.status(201).json(task.comments[task.comments.length - 1]);
   } catch (err) { return res.status(500).json({ error: "Failed to add comment" }); }
 });
-app.put("/tasks/:taskId/comments/:commentId", auth, async (req, res) => {
+app.put("/tasks/:taskId/comments/:commentId", auth, authorizeRoles("Admin", "Editor"), async (req, res) => {
   try {
     const task = await Task.findById(req.params.taskId);
     if (!task) return res.status(404).json({ error: "Task not found" });
@@ -190,7 +191,7 @@ app.put("/tasks/:taskId/comments/:commentId", auth, async (req, res) => {
     return res.json(comment);
   } catch (err) { return res.status(500).json({ error: "Failed to edit comment" }); }
 });
-app.delete("/tasks/:taskId/comments/:commentId", auth, async (req, res) => {
+app.delete("/tasks/:taskId/comments/:commentId", auth, authorizeRoles("Admin", "Editor"), async (req, res) => {
   try {
     const task = await Task.findById(req.params.taskId);
     if (!task) return res.status(404).json({ error: "Task not found" });
@@ -328,7 +329,14 @@ app.post("/work-records", auth, authorizeRoles("Admin", "Editor"), async (req, r
 });
 app.put("/work-records/:id", auth, authorizeRoles("Admin", "Editor"), async (req, res) => {
   try {
-    const record = await WorkRecord.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const record = await WorkRecord.findById(req.params.id);
+    if (!record) return res.status(404).json({ error: "Work record not found" });
+    if (req.user.role === "Editor" && String(record.createdBy?._id || record.createdBy || "") !== String(req.user.id)) {
+      return res.status(403).json({ error: "Editors can only edit workforce logs they created" });
+    }
+    ["date", "owner", "building", "area", "floor", "roomNo", "taskTitle", "taskDescription", "resources", "activities"]
+      .forEach(field => { if (req.body[field] !== undefined) record[field] = req.body[field]; });
+    await record.save();
     if (!record) return res.status(404).json({ error: "Work record not found" });
     await logActivity(req.user.id, "edit-work-record", `Updated work record "${record.taskTitle}"`);
     return res.json(record);

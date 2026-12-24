@@ -49,7 +49,12 @@ export default function App() {
     setCurrentPage("landing");
   }, [token, loadAllTasks]);
 
+  const canCreate = ["Admin", "Editor"].includes(role);
   const navigate = (page) => {
+    if (["addTask", "workforce"].includes(page) && !canCreate) {
+      window.alert("You do not have permission to create records."); return;
+    }
+    if (page === "adminPanel" && role !== "Admin") return;
     if (page === "workforce") {
       setEditingWorkRecord(null);
       setWorkforceFormKey((value) => value + 1);
@@ -78,6 +83,12 @@ export default function App() {
     });
   };
   const editWorkRecord = (record) => {
+    let userId = "";
+    try { userId = String(jwtDecode(token).id || ""); } catch {}
+    const creator = String(record.createdBy?._id || record.createdBy || "");
+    if (!(role === "Admin" || (role === "Editor" && userId && creator === userId))) {
+      window.alert("You can only edit workforce logs you created."); return;
+    }
     setEditingWorkRecord(record);
     setWorkforceFormKey((value) => value + 1);
     setCurrentPage("workforce");
@@ -113,9 +124,9 @@ export default function App() {
           <div className="pl-nav-links">
             <button type="button" className={currentPage === "landing" ? "pl-active" : ""} onClick={() => navigate("landing")}>Home</button>
             <button type="button" className={currentPage === "dashboard" ? "pl-active" : ""} onClick={() => navigate("dashboard")}>Project Dashboard</button>
-            <button type="button" className={currentPage === "addTask" ? "pl-active" : ""} onClick={() => navigate("addTask")}>Add Task</button>
+            {canCreate && <button type="button" className={currentPage === "addTask" ? "pl-active" : ""} onClick={() => navigate("addTask")}>Add Task</button>}
             <button type="button" className={currentPage === "workforceManagement" ? "pl-active" : ""} onClick={() => navigate("workforceManagement")}>Workforce Dashboard</button>
-            <button type="button" className={currentPage === "workforce" ? "pl-active" : ""} onClick={() => navigate("workforce")}>New Work Log</button>
+            {canCreate && <button type="button" className={currentPage === "workforce" ? "pl-active" : ""} onClick={() => navigate("workforce")}>New Work Log</button>}
             {role === "Admin" && <button type="button" onClick={() => navigate("adminPanel")}>Admin Panel</button>}
             <button type="button" className="pl-logout" onClick={logout}>Logout</button>
           </div>
@@ -138,15 +149,15 @@ export default function App() {
           {currentPage === "dashboard" && selectedTaskId && (
             <TaskDetails taskId={selectedTaskId} onBack={backToDashboard} setCurrentPage={navigate} />
           )}
-          {currentPage === "addTask" && (
+          {currentPage === "addTask" && canCreate && (
             <AddTask token={token} onTaskAdded={(newTask) => {
               if (newTask) setTasks((previous) => [...previous, newTask]);
               loadAllTasks();
               navigate("dashboard");
             }} />
           )}
-          {currentPage === "workforce" && <WorkforceTracker key={workforceFormKey} token={token} editRecord={editingWorkRecord} />}
-          {currentPage === "workforceManagement" && <WorkforceManagement token={token} setCurrentPage={navigate} />}
+          {currentPage === "workforce" && canCreate && <WorkforceTracker key={workforceFormKey} token={token} editRecord={editingWorkRecord} />}
+          {currentPage === "workforceManagement" && <WorkforceManagement token={token} role={role} setCurrentPage={navigate} />}
           {currentPage === "workHistory" && (
             <WorkRecordHistory
               token={token}
@@ -169,7 +180,7 @@ export default function App() {
               onBack={() => navigate("workHistory")}
             />
           )}
-          {currentPage === "updateTask" && selectedTaskId && (
+          {currentPage === "updateTask" && role !== "Viewer" && selectedTaskId && (
             <UpdateTask taskId={selectedTaskId} token={token} onBack={backToDashboard} />
           )}
         </main>

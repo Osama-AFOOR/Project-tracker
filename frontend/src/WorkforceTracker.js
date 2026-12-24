@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { jwtDecode } from "jwt-decode";
 
 const API_BASE = process.env.REACT_APP_API_URL || "http://localhost:5000";
 const STATUS_OPTIONS = ["Ongoing", "Completed", "Blocked"];
@@ -36,6 +37,7 @@ const endTime = (start, duration) => {
 };
 
 export default function WorkforceTracker({ token, editRecord }) {
+  const canWrite = (() => { try { return ["Admin", "Editor"].includes(jwtDecode(token).role); } catch { return false; } })();
   const [resources, setResources] = useState([]);
   const [owners, setOwners] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -142,6 +144,7 @@ export default function WorkforceTracker({ token, editRecord }) {
     }
   };
   const saveRecord = async () => {
+    if (!canWrite) { window.alert("Access denied"); return; }
     if (saving || Object.values(uploading).some(Boolean)) return;
     setSaving(true);
     try {
@@ -183,6 +186,7 @@ export default function WorkforceTracker({ token, editRecord }) {
       <input type={type} value={record[key] || ""} onChange={(e) => setField(key, e.target.value)} style={{ ...styles.input, marginTop: 5 }} />
     </label>
   );
+  if (!canWrite) return <div style={styles.page}>You do not have permission to create or edit workforce logs.</div>;
   return (
     <div style={styles.page}>
       <div style={styles.card}>

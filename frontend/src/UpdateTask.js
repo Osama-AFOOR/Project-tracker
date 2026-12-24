@@ -31,9 +31,13 @@ function UpdateTask({ taskId, token, onBack }) {
   }, [taskId, token]);
 
   if (!task) return <p>Loading task...</p>;
+  const currentUserId = (() => { try { return String(JSON.parse(atob(token.split(".")[1])).id || ""); } catch { return ""; } })();
+  const ownTask = Boolean(currentUserId) && String(task.createdBy?._id || task.createdBy || "") === currentUserId;
+  const canEdit = role === "Admin" || role === "Approver" || (role === "Editor" && ownTask);
 
   // ✅ Save updates
   const saveTask = async () => {
+    if (!canEdit) { alert("Access denied"); return; }
     let payload = {};
 
     if (role === "Approver") {
@@ -102,6 +106,7 @@ function UpdateTask({ taskId, token, onBack }) {
     });
   };
 
+  if (!canEdit) return <div className="update-task"><p>You do not have permission to edit this task.</p><button onClick={onBack}>Back</button></div>;
   return (
     <div className="update-task">
       <h2>Edit Task</h2>

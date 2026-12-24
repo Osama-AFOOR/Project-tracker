@@ -1,11 +1,13 @@
 // File: AddTask.js
 
 import React, { useState } from "react";
+import { jwtDecode } from "jwt-decode";
 
 // ✅ Define API base URL from environment variable
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 function AddTask({ token, onTaskAdded }) {
+  const allowed = (() => { try { return ["Admin", "Editor"].includes(jwtDecode(token).role); } catch { return false; } })();
   // -----------------------------
   // Store form values
   // -----------------------------
@@ -25,6 +27,7 @@ function AddTask({ token, onTaskAdded }) {
   // -----------------------------
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!allowed) { alert("Access denied"); return; }
 
     try {
       // ✅ Upload all images first
@@ -68,6 +71,7 @@ function AddTask({ token, onTaskAdded }) {
       });
 
       const newTask = await newTaskRes.json();
+    if (!newTaskRes.ok) throw new Error(newTask.error || "Failed to create task");
       if (onTaskAdded) onTaskAdded(newTask);
 
       // ✅ Reset form
@@ -83,12 +87,14 @@ function AddTask({ token, onTaskAdded }) {
       setIsCritical(false);
     } catch (err) {
       console.error("Error adding task:", err);
+      alert(err.message || "Failed to create task");
     }
   };
 
   // -----------------------------
   // What shows on the screen
   // -----------------------------
+  if (!allowed) return <div>You do not have permission to create tasks.</div>;
   return (
     <div style={{ padding: "20px", fontFamily: "Arial" }}>
       <h2>Add New Task</h2>

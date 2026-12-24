@@ -1,5 +1,6 @@
 //frontend/src/WorkRecordHistory.js
 import React, { useEffect, useMemo, useState } from "react";
+import { jwtDecode } from "jwt-decode";
 const API_BASE =
   process.env.REACT_APP_API_URL ||
   "http://localhost:5000";
@@ -12,6 +13,11 @@ export default function WorkRecordHistory({
   onViewRecord,
   setWorkRecords
 }) {
+  const currentUserId = (() => { try { return String(jwtDecode(token).id || ""); } catch { return ""; } })();
+  const canEditRecord = record => role === "Admin" || (
+    role === "Editor" && Boolean(currentUserId) &&
+    String(record.createdBy?._id || record.createdBy || "") === currentUserId
+  );
   const [records, setRecords] =
     useState([]);
 
@@ -457,14 +463,9 @@ export default function WorkRecordHistory({
                   View
                 </button>
 
-                <button
-                onClick={() =>
-                    onEditRecord &&
-                    onEditRecord(record)
-                }
-                >
-                Edit
-                </button>
+                {canEditRecord(record) && (
+                  <button onClick={() => onEditRecord && onEditRecord(record)}>Edit</button>
+                )}
 
                   {role ===
                     "Admin" && (
