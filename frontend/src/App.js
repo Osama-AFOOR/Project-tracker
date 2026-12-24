@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import Login from "./Login";
 import AddTask from "./AddTask";
@@ -26,11 +26,15 @@ export default function App() {
   const [selectedWorkRecord, setSelectedWorkRecord] = useState(null);
   const [workRecords, setWorkRecords] = useState([]);
   const [workforceFormKey, setWorkforceFormKey] = useState(0);
+  const dashboardScrollRef = useRef(0);
+  const dashboardWasOpenedRef = useRef(false);
 
   const loadAllTasks = useCallback(async () => {
     if (!token) return;
     try {
-      const response = await fetch(`${API_URL}/tasks`, { headers: { Authorization: token } });
+      const response = await fetch(`${API_URL}/tasks`, {
+        headers: { Authorization: token }
+      });
       if (!response.ok) throw new Error("Unable to load tasks");
       const data = await response.json();
       setTasks(Array.isArray(data) ? data : []);
@@ -39,12 +43,8 @@ export default function App() {
 
   useEffect(() => {
     if (!token) return;
-    try {
-      setRole(jwtDecode(token).role || "");
-    } catch (error) {
-      console.error("Token decode error:", error);
-      setRole("");
-    }
+    try { setRole(jwtDecode(token).role || ""); }
+    catch (error) { console.error("Token decode error:", error); setRole(""); }
     loadAllTasks();
     setCurrentPage("landing");
   }, [token, loadAllTasks]);
@@ -55,7 +55,27 @@ export default function App() {
       setWorkforceFormKey((value) => value + 1);
     }
     if (page !== "dashboard" && page !== "updateTask") setSelectedTaskId(null);
+    if (page === "dashboard") {
+      setSelectedTaskId(null);
+      dashboardWasOpenedRef.current = true;
+    }
     setCurrentPage(page);
+  };
+  const viewTask = (id) => {
+    dashboardScrollRef.current = window.scrollY;
+    setSelectedTaskId(id);
+  };
+  const backToDashboard = () => {
+    setSelectedTaskId(null);
+    setCurrentPage("dashboard");
+    loadAllTasks();
+    // The dashboard remains mounted while TaskDetails is open.
+    // Restore the exact scroll offset after the details view disappears.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: dashboardScrollRef.current, behavior: "instant" });
+      });
+    });
   };
   const editWorkRecord = (record) => {
     setEditingWorkRecord(record);
@@ -64,13 +84,11 @@ export default function App() {
   };
   const logout = () => {
     localStorage.removeItem("token");
-    setToken("");
-    setRole("");
-    setTasks([]);
-    setSelectedTaskId(null);
-    setEditingWorkRecord(null);
-    setSelectedWorkRecord(null);
-    setWorkRecords([]);
+    setToken(""); setRole(""); setTasks([]);
+    setSelectedTaskId(null); setEditingWorkRecord(null);
+    setSelectedWorkRecord(null); setWorkRecords([]);
+    dashboardScrollRef.current = 0;
+    dashboardWasOpenedRef.current = false;
     setCurrentPage("landing");
   };
 
@@ -89,76 +107,73 @@ export default function App() {
         .pl-footer { text-align:center; color:#64748b; padding:20px 12px; font-size:12px; border-top:1px solid #e2e8f0; }
         @media(max-width:600px) { .pl-shell-nav { align-items:flex-start; } .pl-nav-links { width:100%; } .pl-shell-nav button { padding:9px 10px; } }
       `}</style>
-      {!token ? (
-        <main className="pl-app-main"><Login setToken={setToken} /></main>
-      ) : (
-        <>
-          <nav className="pl-shell-nav" aria-label="Main navigation">
-            <div className="pl-brand">Project Log</div>
-            <div className="pl-nav-links">
-              <button type="button" className={currentPage === "landing" ? "pl-active" : ""} onClick={() => navigate("landing")}>Home</button>
-              <button type="button" className={currentPage === "dashboard" ? "pl-active" : ""} onClick={() => { setSelectedTaskId(null); navigate("dashboard"); }}>Project Dashboard</button>
-              <button type="button" className={currentPage === "addTask" ? "pl-active" : ""} onClick={() => navigate("addTask")}>Add Task</button>
-              <button type="button" className={currentPage === "workforceManagement" ? "pl-active" : ""} onClick={() => navigate("workforceManagement")}>Workforce Dashboard</button>
-              <button type="button" className={currentPage === "workforce" ? "pl-active" : ""} onClick={() => navigate("workforce")}>New Work Log</button>
-              {role === "Admin" && <button type="button" onClick={() => navigate("adminPanel")}>Admin Panel</button>}
-              <button type="button" className="pl-logout" onClick={logout}>Logout</button>
-            </div>
-          </nav>
-          <main className="pl-app-main">
-            {currentPage === "landing" && <LandingPage token={token} setCurrentPage={navigate} />}
-            {currentPage === "dashboard" && !selectedTaskId && (
+      {!token ? <main className="pl-app-main"><Login setToken={setToken} /></main> : <>
+        <nav className="pl-shell-nav" aria-label="Main navigation">
+          <div className="pl-brand">Project Log</div>
+          <div className="pl-nav-links">
+            <button type="button" className={currentPage === "landing" ? "pl-active" : ""} onClick={() => navigate("landing")}>Home</button>
+            <button type="button" className={currentPage === "dashboard" ? "pl-active" : ""} onClick={() => navigate("dashboard")}>Project Dashboard</button>
+            <button type="button" className={currentPage === "addTask" ? "pl-active" : ""} onClick={() => navigate("addTask")}>Add Task</button>
+            <button type="button" className={currentPage === "workforceManagement" ? "pl-active" : ""} onClick={() => navigate("workforceManagement")}>Workforce Dashboard</button>
+            <button type="button" className={currentPage === "workforce" ? "pl-active" : ""} onClick={() => navigate("workforce")}>New Work Log</button>
+            {role === "Admin" && <button type="button" onClick={() => navigate("adminPanel")}>Admin Panel</button>}
+            <button type="button" className="pl-logout" onClick={logout}>Logout</button>
+          </div>
+        </nav>
+        <main className="pl-app-main">
+          {currentPage === "landing" && <LandingPage token={token} setCurrentPage={navigate} />}
+
+          {/* Keep ProjectDashboard mounted while a task is being viewed.
+              This preserves its search, sort, date filters, and task list. */}
+          {(currentPage === "dashboard" || dashboardWasOpenedRef.current) && (
+            <div style={{ display: currentPage === "dashboard" && !selectedTaskId ? "block" : "none" }}>
               <ProjectDashboard
                 token={token}
                 tasks={tasks}
                 loadAllTasks={loadAllTasks}
-                onViewTask={setSelectedTaskId}
+                onViewTask={viewTask}
               />
-            )}
-            {currentPage === "dashboard" && selectedTaskId && (
-              <TaskDetails taskId={selectedTaskId} onBack={() => { setSelectedTaskId(null); loadAllTasks(); }} setCurrentPage={navigate} />
-            )}
-            {currentPage === "addTask" && (
-              <AddTask token={token} onTaskAdded={(newTask) => {
-                if (newTask) setTasks((previous) => [...previous, newTask]);
-                loadAllTasks();
-                navigate("dashboard");
-              }} />
-            )}
-            {currentPage === "workforce" && (
-              <WorkforceTracker key={workforceFormKey} token={token} editRecord={editingWorkRecord} />
-            )}
-            {currentPage === "workforceManagement" && (
-              <WorkforceManagement token={token} setCurrentPage={navigate} />
-            )}
-            {currentPage === "workHistory" && (
-              <WorkRecordHistory
-                token={token}
-                role={role}
-                setWorkRecords={setWorkRecords}
-                onViewRecord={(record) => {
-                  setSelectedWorkRecord(record);
-                  setCurrentPage("workRecordDetails");
-                }}
-                onEditRecord={editWorkRecord}
-              />
-            )}
-            {currentPage === "workforceReports" && <WorkforceReports token={token} />}
-            {currentPage === "adminPanel" && role === "Admin" && <AdministrationCenter token={token} />}
-            {currentPage === "workRecordDetails" && (
-              <WorkRecordDetails
-                record={selectedWorkRecord}
-                records={workRecords}
-                onSelectRecord={setSelectedWorkRecord}
-                onBack={() => navigate("workHistory")}
-              />
-            )}
-            {currentPage === "updateTask" && selectedTaskId && (
-              <UpdateTask taskId={selectedTaskId} token={token} onBack={() => { setCurrentPage("dashboard"); loadAllTasks(); }} />
-            )}
-          </main>
-        </>
-      )}
+            </div>
+          )}
+          {currentPage === "dashboard" && selectedTaskId && (
+            <TaskDetails taskId={selectedTaskId} onBack={backToDashboard} setCurrentPage={navigate} />
+          )}
+          {currentPage === "addTask" && (
+            <AddTask token={token} onTaskAdded={(newTask) => {
+              if (newTask) setTasks((previous) => [...previous, newTask]);
+              loadAllTasks();
+              navigate("dashboard");
+            }} />
+          )}
+          {currentPage === "workforce" && <WorkforceTracker key={workforceFormKey} token={token} editRecord={editingWorkRecord} />}
+          {currentPage === "workforceManagement" && <WorkforceManagement token={token} setCurrentPage={navigate} />}
+          {currentPage === "workHistory" && (
+            <WorkRecordHistory
+              token={token}
+              role={role}
+              setWorkRecords={setWorkRecords}
+              onViewRecord={(record) => {
+                setSelectedWorkRecord(record);
+                setCurrentPage("workRecordDetails");
+              }}
+              onEditRecord={editWorkRecord}
+            />
+          )}
+          {currentPage === "workforceReports" && <WorkforceReports token={token} />}
+          {currentPage === "adminPanel" && role === "Admin" && <AdministrationCenter token={token} />}
+          {currentPage === "workRecordDetails" && (
+            <WorkRecordDetails
+              record={selectedWorkRecord}
+              records={workRecords}
+              onSelectRecord={setSelectedWorkRecord}
+              onBack={() => navigate("workHistory")}
+            />
+          )}
+          {currentPage === "updateTask" && selectedTaskId && (
+            <UpdateTask taskId={selectedTaskId} token={token} onBack={backToDashboard} />
+          )}
+        </main>
+      </>}
       <footer className="pl-footer">© {new Date().getFullYear()} Project Log Dashboard. All rights reserved.</footer>
     </div>
   );
