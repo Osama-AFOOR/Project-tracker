@@ -209,7 +209,13 @@ function TaskDetails({ taskId, onBack, setCurrentPage }) {
         </div>
       )}
 
-      <button onClick={onBack} style={{ marginTop: "20px" }}>Back to Dashboard</button>
+              <div className="task-attachments"><h3>Attachments</h3>
+          {(task.attachments || []).length === 0 ? <p>No attachments.</p> :
+            (task.attachments || []).map((a, i) => <p key={a.publicId || i}>
+              <a href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a>
+            </p>)}
+        </div>
+        <button onClick={onBack} style={{ marginTop: "20px" }}>Back to Dashboard</button>
 
       {/* ✅ Show Edit Task button only for roles that can edit */}
       {canEditTask && (

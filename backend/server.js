@@ -6,6 +6,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const multer = require("multer");
 const fs = require("fs");
+const path = require("path");
 const cloudinary = require("cloudinary").v2;
 
 const User = require("./models/User");
@@ -101,9 +102,54 @@ app.post("/upload", upload.single("image"), async (req, res) => {
   }
 });
 
-app.post("/tasks", auth, authorizeRoles("Admin", "Editor"), async (req, res) => {
+  // Separate document uploads from the existing photo endpoint.
+  const allowedExtensions = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv"]);
+  const allowedMime = {
+    ".pdf": ["application/pdf"], ".doc": ["application/msword"],
+    ".docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ".xls": ["application/vnd.ms-excel"],
+    ".xlsx": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ".ppt": ["application/vnd.ms-powerpoint"],
+    ".pptx": ["application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ".txt": ["text/plain"], ".csv": ["text/csv", "application/csv", "application/vnd.ms-excel", "text/plain"]
+  };
+  const documentUpload = multer({
+    dest: "uploads/", limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      if (!allowedExtensions.has(ext) || !allowedMime[ext].includes(file.mimetype)) return cb(new Error("Unsupported attachment type"));
+      cb(null, true);
+    }
+  });
+  app.post("/upload-attachment", auth, authorizeRoles("Admin", "Editor"), (req, res) => {
+    documentUpload.single("file")(req, res, async (err) => {
+      if (err) return res.status(400).json({ error: err.message });
+      if (!req.file) return res.status(400).json({ error: "No attachment supplied" });
+      try {
+        const ext = path.extname(req.file.originalname).toLowerCase();
+        const result = await cloudinary.uploader.upload(req.file.path, {
+          resource_type: "raw", folder: "project-attachments",
+          public_id: `${Date.now()}-${require("crypto").randomBytes(8).toString("hex")}${ext}`
+        });
+        return res.status(201).json({ name: path.basename(req.file.originalname), url: result.secure_url,
+          mimeType: req.file.mimetype, size: req.file.size, publicId: result.public_id });
+      } catch (error) {
+        console.error("Attachment upload error:", error);
+        return res.status(500).json({ error: "Attachment upload failed" });
+      } finally { fs.unlink(req.file.path, () => {}); }
+    });
+  });
+  const validAttachments = (items) => Array.isArray(items) && items.length <= 30 && items.every(a =>
+    a && typeof a.name === "string" && a.name.length <= 255 && typeof a.url === "string" &&
+    a.url.startsWith("https://res.cloudinary.com/") && typeof a.publicId === "string" &&
+    a.publicId.startsWith("project-attachments/") && Number.isFinite(a.size) && a.size <= 10485760 &&
+    typeof a.mimeType === "string");
+  const validActivityAttachments = (activities) => Array.isArray(activities) && activities.every(a =>
+    a && (a.attachments === undefined || validAttachments(a.attachments)));
+  app.post("/tasks", auth, authorizeRoles("Admin", "Editor"), async (req, res) => {
   try {
-    const task = await new Task({ ...req.body, createdBy: req.user.id }).save();
+          if (req.body.attachments !== undefined && !validAttachments(req.body.attachments)) return res.status(400).json({ error: "Invalid attachments" });
+      const task = await new Task({ ...req.body, createdBy: req.user.id }).save();
     await logActivity(req.user.id, "add-task", `Task "${task.title}" created`);
     return res.json(task);
   } catch (err) { return res.status(500).json({ error: "Failed to create task" }); }
@@ -156,7 +202,8 @@ app.put("/admin/tasks/:id", auth, async (req, res) => {
       return res.json(task);
     }
     if (["Admin", "Editor"].includes(req.user.role)) {
-      ["title", "description", "status", "imageUrl", "responsible", "area", "floor", "roomNo", "isCritical"]
+              if (req.body.attachments !== undefined && !validAttachments(req.body.attachments)) return res.status(400).json({ error: "Invalid attachments" });
+        ["title", "description", "status", "imageUrl", "responsible", "area", "floor", "roomNo", "isCritical", "attachments"]
         .forEach((field) => { if (req.body[field] !== undefined) task[field] = req.body[field]; });
       await task.save();
       await logActivity(req.user.id, "edit-task", `Edited task "${task.title}"`);
@@ -322,7 +369,8 @@ app.get("/work-records", auth, async (req, res) => {
 });
 app.post("/work-records", auth, authorizeRoles("Admin", "Editor"), async (req, res) => {
   try {
-    const record = await new WorkRecord({ ...req.body, createdBy: req.user.id }).save();
+          if (!validActivityAttachments(req.body.activities)) return res.status(400).json({ error: "Invalid activity attachments" });
+      const record = await new WorkRecord({ ...req.body, createdBy: req.user.id }).save();
     await logActivity(req.user.id, "add-work-record", `Created work record "${record.taskTitle}"`);
     return res.status(201).json(record);
   } catch (err) { return res.status(500).json({ error: "Failed to create work record", details: err.message }); }
@@ -334,7 +382,8 @@ app.put("/work-records/:id", auth, authorizeRoles("Admin", "Editor"), async (req
     if (req.user.role === "Editor" && String(record.createdBy?._id || record.createdBy || "") !== String(req.user.id)) {
       return res.status(403).json({ error: "Editors can only edit workforce logs they created" });
     }
-    ["date", "owner", "building", "area", "floor", "roomNo", "taskTitle", "taskDescription", "resources", "activities"]
+          if (req.body.activities !== undefined && !validActivityAttachments(req.body.activities)) return res.status(400).json({ error: "Invalid activity attachments" });
+      ["date", "owner", "building", "area", "floor", "roomNo", "taskTitle", "taskDescription", "resources", "activities"]
       .forEach(field => { if (req.body[field] !== undefined) record[field] = req.body[field]; });
     await record.save();
     if (!record) return res.status(404).json({ error: "Work record not found" });

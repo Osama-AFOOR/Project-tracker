@@ -6,6 +6,13 @@ import { jwtDecode } from "jwt-decode";
 // ✅ Define API base URL from environment variable
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
+const uploadAttachment = async (file, token) => {
+  const form = new FormData(); form.append("file", file);
+  const response = await fetch(`${API_URL}/upload-attachment`, { method: "POST", headers: { Authorization: token }, body: form });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Unable to upload ${file.name}`);
+  return data;
+};
 function AddTask({ token, onTaskAdded }) {
   const allowed = (() => { try { return ["Admin", "Editor"].includes(jwtDecode(token).role); } catch { return false; } })();
   // -----------------------------
@@ -18,7 +25,8 @@ function AddTask({ token, onTaskAdded }) {
   const [area, setArea] = useState("");
   const [floor, setFloor] = useState("");
   const [roomNo, setRoomNo] = useState("");
-  const [images, setImages] = useState([]);
+      const [images, setImages] = useState([]);
+    const [attachmentFiles, setAttachmentFiles] = useState([]);
   const [status, setStatus] = useState("Open"); // ✅ dropdown field
   const [isCritical, setIsCritical] = useState(false); // ✅ new flag
 
@@ -49,7 +57,9 @@ function AddTask({ token, onTaskAdded }) {
         }
       }
 
-      // ✅ Send task data to backend
+              const attachments = [];
+        for (const file of attachmentFiles) attachments.push(await uploadAttachment(file, token));
+        // ✅ Send task data to backend
       const newTaskRes = await fetch(`${API_URL}/tasks`, {
         method: "POST",
         headers: {
@@ -65,7 +75,8 @@ function AddTask({ token, onTaskAdded }) {
           floor,
           roomNo,
           status,
-          imageUrl: imageUrls,
+                      imageUrl: imageUrls,
+            attachments,
           isCritical // ✅ include critical flag
         })
       });
@@ -82,7 +93,8 @@ function AddTask({ token, onTaskAdded }) {
       setArea("");
       setFloor("");
       setRoomNo("");
-      setImages([]);
+              setImages([]);
+        setAttachmentFiles([]);
       setStatus("Open");
       setIsCritical(false);
     } catch (err) {
@@ -172,7 +184,9 @@ function AddTask({ token, onTaskAdded }) {
           onChange={(e) => setImages([...e.target.files])}
         /><br />
 
-        <button type="submit">Save Task</button>
+                  <label>Document Attachments (PDF, Word, Excel, PowerPoint, TXT, CSV)</label><br />
+          <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple onChange={e => setAttachmentFiles(Array.from(e.target.files))} /><br />
+          <button type="submit">Save Task</button>
       </form>
     </div>
   );

@@ -140,7 +140,12 @@ const nextRecord =
   {activity.comments}
 </p>
 
-{activity.photos?.length > 0 && (
+  <h4>Attachments</h4>
+  {(activity.attachments || []).length === 0 ? <p>No attachments.</p> :
+    activity.attachments.map((a, j) => <p key={a.publicId || j}>
+      <a href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a>
+    </p>)}
+  {activity.photos?.length > 0 && (
   <>
     <p>
       <strong>Photos</strong>

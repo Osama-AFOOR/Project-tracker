@@ -16,7 +16,8 @@ const TaskSchema = new mongoose.Schema({
     enum: ["Open", "In Progress", "Completed", "On Hold", "Canceled"], // allowed values
     default: "Open"
   },
-  imageUrl: [{ type: String }],                     // Multiple images
+      attachments: [{ name: String, url: String, mimeType: String, size: Number, publicId: String }],
+    imageUrl: [{ type: String }],                     // Multiple images
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // Linked user
 
   // ✅ New: critical flag

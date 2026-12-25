@@ -4,10 +4,18 @@ import React, { useState, useEffect } from "react";
 // ✅ Define API base URL from environment variable
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
+const uploadAttachment = async (file, token) => {
+  const form = new FormData(); form.append("file", file);
+  const response = await fetch(`${API_URL}/upload-attachment`, { method: "POST", headers: { Authorization: token }, body: form });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Unable to upload ${file.name}`);
+  return data;
+};
 function UpdateTask({ taskId, token, onBack }) {
   const [task, setTask] = useState(null);
   const [formData, setFormData] = useState({});
-  const [newImages, setNewImages] = useState([]);
+      const [newImages, setNewImages] = useState([]);
+    const [newAttachments, setNewAttachments] = useState([]);
   const [role, setRole] = useState("");
 
   useEffect(() => {
@@ -61,12 +69,15 @@ function UpdateTask({ taskId, token, onBack }) {
         }
       }
 
-      // Admin/Editor can update full fields
+              const attachments = [...(formData.attachments || [])];
+        for (const file of newAttachments) attachments.push(await uploadAttachment(file, token));
+        // Admin/Editor can update full fields
       payload = {
         title: formData.title,
         description: formData.description,
         status: formData.status,
-        imageUrl: imageUrls,
+                  imageUrl: imageUrls,
+          attachments,
         responsible: formData.responsible,
         area: formData.area,
         floor: formData.floor,
@@ -183,7 +194,13 @@ function UpdateTask({ taskId, token, onBack }) {
           </div>
           <input type="file" multiple onChange={e => setNewImages([...e.target.files])} />
 
-          <button onClick={saveTask}>Save Task</button>
+                      <h3>Attachments</h3>
+            {(formData.attachments || []).map((a, i) => <div key={a.publicId || i}>
+              <a href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a>{" "}
+              <button type="button" onClick={() => setFormData(prev => ({ ...prev, attachments: (prev.attachments || []).filter((_, j) => i !== j) }))}>Remove</button>
+            </div>)}
+            <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple onChange={e => setNewAttachments(Array.from(e.target.files))} />
+            <button onClick={saveTask}>Save Task</button>
           <button onClick={onBack}>Cancel</button>
         </>
       )}

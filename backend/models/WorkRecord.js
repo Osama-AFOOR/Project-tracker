@@ -46,7 +46,8 @@ const activitySchema =
         default: ""
       },
 
-      photos: [
+              attachments: [{ name: String, url: String, mimeType: String, size: Number, publicId: String }],
+        photos: [
         {
           type: String
         }

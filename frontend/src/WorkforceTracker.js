@@ -10,7 +10,7 @@ const localToday = () => {
 const idOf = (value) => String(value?._id || value || "");
 const newActivity = () => ({
   fromTime: "", duration: 1, toTime: "", activity: "", discipline: "",
-  resources: [], progress: 0, status: "Ongoing", comments: "", photos: []
+  resources: [], progress: 0, status: "Ongoing", comments: "", photos: [], attachments: []
 });
 const emptyRecord = () => ({
   date: localToday(), owner: "", building: "", area: "", floor: "", roomNo: "",
@@ -25,7 +25,8 @@ const normalizeRecord = (source) => ({
     ? source.activities.map((a) => ({
         ...newActivity(), ...a,
         resources: Array.isArray(a.resources) ? a.resources : [],
-        photos: Array.isArray(a.photos) ? a.photos : []
+                  photos: Array.isArray(a.photos) ? a.photos : [],
+          attachments: Array.isArray(a.attachments) ? a.attachments : []
       }))
     : [newActivity()]
 });
@@ -143,7 +144,24 @@ export default function WorkforceTracker({ token, editRecord }) {
       setUploading((prev) => ({ ...prev, [index]: false }));
     }
   };
-  const saveRecord = async () => {
+      const uploadDocuments = async (index, files) => {
+      if (!files.length) return;
+      setUploading(prev => ({ ...prev, [`docs-${index}`]: true }));
+      try {
+        const uploaded = [];
+        for (const file of files) {
+          const form = new FormData(); form.append("file", file);
+          const response = await fetch(`${API_BASE}/upload-attachment`, { method: "POST", headers: { Authorization: token }, body: form });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Attachment upload failed");
+          uploaded.push(data);
+        }
+        setRecord(prev => ({ ...prev, activities: prev.activities.map((a, i) => i === index
+          ? { ...a, attachments: [...(a.attachments || []), ...uploaded] } : a) }));
+      } catch (error) { window.alert(error.message); }
+      finally { setUploading(prev => ({ ...prev, [`docs-${index}`]: false })); }
+    };
+    const saveRecord = async () => {
     if (!canWrite) { window.alert("Access denied"); return; }
     if (saving || Object.values(uploading).some(Boolean)) return;
     setSaving(true);
@@ -267,7 +285,15 @@ export default function WorkforceTracker({ token, editRecord }) {
                   </div>
                 ))}
               </div>
-              <button type="button" disabled={record.activities.length === 1} onClick={() => setRecord((prev) => ({ ...prev, activities: prev.activities.filter((_, i) => i !== index) }))}
+                              <h4>Activity Attachments</h4>
+                <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple disabled={Boolean(uploading[`docs-${index}`])}
+                  onChange={async e => { const files = Array.from(e.target.files || []); e.target.value = ""; await uploadDocuments(index, files); }} />
+                {uploading[`docs-${index}`] && <p>Uploading attachments...</p>}
+                {(activity.attachments || []).map((a, j) => <div key={a.publicId || j}>
+                  <a href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a>{" "}
+                  <button type="button" onClick={() => updateActivity(index, "attachments", (activity.attachments || []).filter((_, k) => k !== j))}>Remove</button>
+                </div>)}
+                <button type="button" disabled={record.activities.length === 1} onClick={() => setRecord((prev) => ({ ...prev, activities: prev.activities.filter((_, i) => i !== index) }))}
                 style={{ ...styles.button, marginTop: 16, background: "#b42332", opacity: record.activities.length === 1 ? 0.5 : 1 }}>Remove Activity</button>
             </div>
           ))}
