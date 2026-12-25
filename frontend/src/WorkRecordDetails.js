@@ -11,42 +11,42 @@ export default function WorkRecordDetails({
     return <p>No record selected.</p>;
   }
 const currentIndex =
-  records.findIndex(
+      safeRecords.findIndex(
     r =>
       r._id === record._id
   );
 
-const previousRecord =
+  const safeRecords = Array.isArray(records) ? records : [];
+  const previousRecord =
   currentIndex > 0
-    ? records[
+          ? safeRecords[
         currentIndex - 1
       ]
     : null;
 
 const nextRecord =
   currentIndex <
-  records.length - 1
-    ? records[
+      safeRecords.length - 1
+          ? safeRecords[
         currentIndex + 1
       ]
     : null;
   return (
-    <div style={{ padding: "20px" }}>
+          <div style={{ padding: "clamp(12px, 3vw, 24px)", maxWidth: 1100, margin: "0 auto" }}>
+        <style>{`
+          .wr-detail-nav { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+          .wr-detail-nav button { min-height:44px; padding:10px 16px; border-radius:8px; cursor:pointer; }
+          .wr-detail-nav button:disabled { opacity:.45; cursor:not-allowed; }
+          @media(max-width:520px) { .wr-detail-nav button { flex:1; } .wr-detail-count { width:100%; text-align:center; order:-1; } }
+        `}</style>
 
-      <button onClick={onBack}>
-        ← Back
+              <button type="button" onClick={onBack}>
+                  ← Back to History
       </button>
-<div
-  style={{
-    display: "flex",
-    justifyContent:
-      "space-between",
-    alignItems: "center",
-    marginBottom: "20px"
-  }}
->
+  <div className="wr-detail-nav">
   <button
-    disabled={!previousRecord}
+          type="button"
+      disabled={!previousRecord}
     onClick={() =>
       onSelectRecord(
         previousRecord
@@ -56,14 +56,15 @@ const nextRecord =
     ◀ Previous
   </button>
 
-  <div>
-    Record {currentIndex + 1}
+      <div className="wr-detail-count">
+      Record {currentIndex >= 0 ? currentIndex + 1 : 0}
     {" / "}
-    {records.length}
+              {safeRecords.length}
   </div>
 
   <button
-    disabled={!nextRecord}
+          type="button"
+      disabled={!nextRecord}
     onClick={() =>
       onSelectRecord(
         nextRecord

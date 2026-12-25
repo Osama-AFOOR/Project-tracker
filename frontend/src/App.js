@@ -26,6 +26,8 @@ export default function App() {
   const [selectedWorkRecord, setSelectedWorkRecord] = useState(null);
   const [workRecords, setWorkRecords] = useState([]);
   const [workforceFormKey, setWorkforceFormKey] = useState(0);
+    const historyScrollRef = useRef(0);
+  const historyWasOpenedRef = useRef(false);
   const dashboardScrollRef = useRef(0);
   const dashboardWasOpenedRef = useRef(false);
 
@@ -60,7 +62,8 @@ export default function App() {
       setWorkforceFormKey((value) => value + 1);
     }
     if (page !== "dashboard" && page !== "updateTask") setSelectedTaskId(null);
-    if (page === "dashboard") {
+          if (page === "workHistory") historyWasOpenedRef.current = true;
+      if (page === "dashboard") {
       setSelectedTaskId(null);
       dashboardWasOpenedRef.current = true;
     }
@@ -82,7 +85,21 @@ export default function App() {
       });
     });
   };
-  const editWorkRecord = (record) => {
+      const viewWorkRecord = (record, visibleRecords) => {
+      historyScrollRef.current = window.scrollY;
+      setWorkRecords(Array.isArray(visibleRecords) ? visibleRecords : []);
+      setSelectedWorkRecord(record);
+      setCurrentPage("workRecordDetails");
+      window.scrollTo({ top: 0, behavior: "instant" });
+    };
+    const backToWorkHistory = () => {
+      historyWasOpenedRef.current = true;
+      setCurrentPage("workHistory");
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        window.scrollTo({ top: historyScrollRef.current, behavior: "instant" });
+      }));
+    };
+    const editWorkRecord = (record) => {
     let userId = "";
     try { userId = String(jwtDecode(token).id || ""); } catch {}
     const creator = String(record.createdBy?._id || record.createdBy || "");
@@ -98,7 +115,9 @@ export default function App() {
     setToken(""); setRole(""); setTasks([]);
     setSelectedTaskId(null); setEditingWorkRecord(null);
     setSelectedWorkRecord(null); setWorkRecords([]);
-    dashboardScrollRef.current = 0;
+          historyScrollRef.current = 0;
+      historyWasOpenedRef.current = false;
+      dashboardScrollRef.current = 0;
     dashboardWasOpenedRef.current = false;
     setCurrentPage("landing");
   };
@@ -158,26 +177,26 @@ export default function App() {
           )}
           {currentPage === "workforce" && canCreate && <WorkforceTracker key={workforceFormKey} token={token} editRecord={editingWorkRecord} />}
           {currentPage === "workforceManagement" && <WorkforceManagement token={token} role={role} setCurrentPage={navigate} />}
-          {currentPage === "workHistory" && (
-            <WorkRecordHistory
-              token={token}
-              role={role}
-              setWorkRecords={setWorkRecords}
-              onViewRecord={(record) => {
-                setSelectedWorkRecord(record);
-                setCurrentPage("workRecordDetails");
-              }}
-              onEditRecord={editWorkRecord}
-            />
-          )}
-          {currentPage === "workforceReports" && <WorkforceReports token={token} />}
+                      {(currentPage === "workHistory" || historyWasOpenedRef.current) && (
+              <div style={{ display: currentPage === "workHistory" ? "block" : "none" }}>
+                <WorkRecordHistory
+                  token={token}
+                  role={role}
+                  setWorkRecords={setWorkRecords}
+                  onViewRecord={viewWorkRecord}
+                  onEditRecord={editWorkRecord}
+                  onBackToDashboard={() => navigate("workforceManagement")}
+                />
+              </div>
+            )}
+{currentPage === "workforceReports" && <WorkforceReports token={token} />}
           {currentPage === "adminPanel" && role === "Admin" && <AdministrationCenter token={token} />}
           {currentPage === "workRecordDetails" && (
             <WorkRecordDetails
               record={selectedWorkRecord}
               records={workRecords}
               onSelectRecord={setSelectedWorkRecord}
-              onBack={() => navigate("workHistory")}
+                              onBack={backToWorkHistory}
             />
           )}
           {currentPage === "updateTask" && role !== "Viewer" && selectedTaskId && (

@@ -11,8 +11,9 @@ export default function WorkRecordHistory({
   refreshKey = 0,
   onEditRecord,
   onViewRecord,
-  setWorkRecords
-}) {
+      setWorkRecords,
+    onBackToDashboard
+  }) {
   const currentUserId = (() => { try { return String(jwtDecode(token).id || ""); } catch { return ""; } })();
   const canEditRecord = record => role === "Admin" || (
     role === "Editor" && Boolean(currentUserId) &&
@@ -250,9 +251,12 @@ export default function WorkRecordHistory({
         marginTop: "30px"
       }}
     >
-      <h2>
-        📊 Workforce Dashboard
-      </h2>
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 18 }}>
+          <button type="button" onClick={onBackToDashboard} style={{ padding: "10px 16px", borderRadius: 8, cursor: "pointer" }}>
+            Back to Workforce Dashboard
+          </button>
+          <h2 style={{ margin: 0 }}>Workforce History</h2>
+        </div>
 
       <div
         style={{
@@ -457,7 +461,7 @@ export default function WorkRecordHistory({
                 <button
                   onClick={() =>
                     onViewRecord &&
-                    onViewRecord(record)
+                    onViewRecord(record, filteredRecords)
                   }
                 >
                   View
