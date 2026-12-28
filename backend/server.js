@@ -16,6 +16,7 @@ const WorkRecord = require("./models/WorkRecord");
 const UserActivity = require("./models/UserActivity");
 const Owner = require("./models/Owner");
 const inventoryRoutes = require("./inventoryRoutes");
+const inventoryTransactionsPhase2 = require("./inventoryTransactionsPhase2");
 
 cloudinary.config({
   cloud_name: process.env.CLOUD_NAME,
@@ -50,7 +51,8 @@ function authorizeRoles(...roles) {
     next();
   };
 }
-// Inventory foundation routes reuse the existing live-role authentication.
+// Phase 2 routes precede Phase 1 inventory routes.
+app.use("/inventory", inventoryTransactionsPhase2(auth, authorizeRoles));
 app.use("/inventory", inventoryRoutes(auth, authorizeRoles));
 
 const logActivity = (userId, action, details) => UserActivity.create({ userId, action, details });

@@ -6,6 +6,7 @@ import TaskDetails from "./TaskDetails";
 import UpdateTask from "./UpdateTask";
 import AdministrationCenter from "./AdministrationCenter";
 import InventoryManagement from "./InventoryManagement";
+import InventoryTransactions from "./InventoryTransactions";
 import WorkforceTracker from "./WorkforceTracker";
 import WorkforceManagement from "./WorkforceManagement";
 import WorkRecordHistory from "./WorkRecordHistory";
@@ -148,6 +149,7 @@ export default function App() {
             <button type="button" className={currentPage === "workforceManagement" ? "pl-active" : ""} onClick={() => navigate("workforceManagement")}>Workforce Dashboard</button>
             {canCreate && <button type="button" className={currentPage === "workforce" ? "pl-active" : ""} onClick={() => navigate("workforce")}>New Work Log</button>}
             <button type="button" className={currentPage === "inventory" ? "pl-active" : ""} onClick={() => navigate("inventory")}>Inventory</button>
+              <button type="button" className={currentPage === "inventoryTransactions" ? "pl-active" : ""} onClick={() => navigate("inventoryTransactions")}>Stock Transactions</button>
               {role === "Admin" && <button type="button" onClick={() => navigate("adminPanel")}>Admin Panel</button>}
             <button type="button" className="pl-logout" onClick={logout}>Logout</button>
           </div>
@@ -193,6 +195,7 @@ export default function App() {
             )}
 {currentPage === "workforceReports" && <WorkforceReports token={token} />}
           {currentPage === "inventory" && <InventoryManagement token={token} role={role} onBack={() => navigate("landing")} />}
+            {currentPage === "inventoryTransactions" && <InventoryTransactions token={token} role={role} />}
             {currentPage === "adminPanel" && role === "Admin" && <AdministrationCenter token={token} />}
           {currentPage === "workRecordDetails" && (
             <WorkRecordDetails
