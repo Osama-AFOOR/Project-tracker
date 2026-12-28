@@ -15,6 +15,7 @@ const Resource = require("./models/Resource");
 const WorkRecord = require("./models/WorkRecord");
 const UserActivity = require("./models/UserActivity");
 const Owner = require("./models/Owner");
+const inventoryRoutes = require("./inventoryRoutes");
 
 cloudinary.config({
   cloud_name: process.env.CLOUD_NAME,
@@ -49,6 +50,9 @@ function authorizeRoles(...roles) {
     next();
   };
 }
+// Inventory foundation routes reuse the existing live-role authentication.
+app.use("/inventory", inventoryRoutes(auth, authorizeRoles));
+
 const logActivity = (userId, action, details) => UserActivity.create({ userId, action, details });
 
 // User creation is available ONLY to authenticated Admin users.
