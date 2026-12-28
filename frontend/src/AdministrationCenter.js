@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import ResourceManagement from "./ResourceManagement";
+import InventoryAdministration from "./InventoryAdministration";
 
 const API_BASE = process.env.REACT_APP_API_URL || "https://project-tracker-production-1803.up.railway.app";
 const ROLES = ["Admin", "Approver", "Editor", "Viewer"];
@@ -136,7 +137,7 @@ export default function AdministrationCenter({ token }) {
     ["Resources", resources.length], ["Owners", owners.length],
     ["Critical", tasks.filter((task) => task.isCritical).length]
   ];
-  const tabs = ["users", "resources", "owners", "tasks", "comments", "reports"];
+  const tabs = ["users", "resources", "owners", "inventory", "tasks", "comments", "reports"];
   const tableWrap = { overflowX: "auto", width: "100%" };
   const actionRow = { display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" };
 
@@ -181,6 +182,7 @@ export default function AdministrationCenter({ token }) {
           </table></div>
         </section>}
         {activeTab === "resources" && <ResourceManagement token={token} />}
+          {activeTab === "inventory" && <section style={styles.card}><InventoryAdministration token={token} /></section>}
         {activeTab === "owners" && <section style={styles.card}>
           <h2>Owner Management</h2>
           <div style={{ ...actionRow, marginBottom: 18 }}>

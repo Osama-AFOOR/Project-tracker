@@ -5,6 +5,7 @@ import AddTask from "./AddTask";
 import TaskDetails from "./TaskDetails";
 import UpdateTask from "./UpdateTask";
 import AdministrationCenter from "./AdministrationCenter";
+import InventoryManagement from "./InventoryManagement";
 import WorkforceTracker from "./WorkforceTracker";
 import WorkforceManagement from "./WorkforceManagement";
 import WorkRecordHistory from "./WorkRecordHistory";
@@ -146,7 +147,8 @@ export default function App() {
             {canCreate && <button type="button" className={currentPage === "addTask" ? "pl-active" : ""} onClick={() => navigate("addTask")}>Add Task</button>}
             <button type="button" className={currentPage === "workforceManagement" ? "pl-active" : ""} onClick={() => navigate("workforceManagement")}>Workforce Dashboard</button>
             {canCreate && <button type="button" className={currentPage === "workforce" ? "pl-active" : ""} onClick={() => navigate("workforce")}>New Work Log</button>}
-            {role === "Admin" && <button type="button" onClick={() => navigate("adminPanel")}>Admin Panel</button>}
+            <button type="button" className={currentPage === "inventory" ? "pl-active" : ""} onClick={() => navigate("inventory")}>Inventory</button>
+              {role === "Admin" && <button type="button" onClick={() => navigate("adminPanel")}>Admin Panel</button>}
             <button type="button" className="pl-logout" onClick={logout}>Logout</button>
           </div>
         </nav>
@@ -190,7 +192,8 @@ export default function App() {
               </div>
             )}
 {currentPage === "workforceReports" && <WorkforceReports token={token} />}
-          {currentPage === "adminPanel" && role === "Admin" && <AdministrationCenter token={token} />}
+          {currentPage === "inventory" && <InventoryManagement token={token} role={role} onBack={() => navigate("landing")} />}
+            {currentPage === "adminPanel" && role === "Admin" && <AdministrationCenter token={token} />}
           {currentPage === "workRecordDetails" && (
             <WorkRecordDetails
               record={selectedWorkRecord}
