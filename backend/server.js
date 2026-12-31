@@ -95,6 +95,19 @@ app.post("/login", async (req, res) => {
   } catch (err) { return res.status(500).json({ error: "Server error" }); }
 });
 
+// Inventory images use a separate authenticated endpoint; existing task photo uploads are unchanged.
+const inventoryImageUpload = multer({ dest: 'uploads/', limits: { fileSize: 10 * 1024 * 1024 },
+ fileFilter: (req,file,cb) => cb(null, ['image/jpeg','image/png','image/webp'].includes(file.mimetype)) });
+app.post('/inventory/upload-photo', auth, authorizeRoles('Admin','Editor'), (req,res) => {
+ inventoryImageUpload.single('image')(req,res,async err => {
+  if (err) return res.status(400).json({ error: err.message });
+  if (!req.file) return res.status(400).json({ error: 'Select a JPG, PNG or WEBP image' });
+  try { const result = await cloudinary.uploader.upload(req.file.path, { folder: 'inventory-photos', resource_type: 'image' });
+   return res.status(201).json({ url: result.secure_url, publicId: result.public_id });
+  } catch(e) { console.error(e); return res.status(500).json({ error: 'Inventory photo upload failed' }); }
+  finally { fs.unlink(req.file.path,()=>{}); }
+ });
+});
 app.post("/upload", upload.single("image"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No image supplied" });

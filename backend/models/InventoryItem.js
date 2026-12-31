@@ -7,7 +7,10 @@ const schema = new mongoose.Schema({
   minimumStock: { type: Number, default: 0, min: 0 }, reorderQuantity: { type: Number, default: 0, min: 0 },
   tracking: { type: String, enum: ['Quantity', 'Individual'], default: 'Quantity' },
   assetReference: String, machineReference: String, activityReference: String,
-  photoUrl: String, attachments: [{ name: String, url: String }],
+  photoUrl: String,
+  photos: [{ url: String, publicId: String }],
+  attachments: [{ name: String, url: String, publicId: String, mimeType: String, size: Number, documentType: String, uploadedAt: { type: Date, default: Date.now } }],
+  warrantyProvider: String, warrantyStartDate: Date, warrantyExpiryDate: Date,
   active: { type: Boolean, default: true }, createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 module.exports = mongoose.models.InventoryItem || mongoose.model('InventoryItem', schema);

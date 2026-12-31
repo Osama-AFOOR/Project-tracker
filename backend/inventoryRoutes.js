@@ -8,6 +8,12 @@ const Balance = require('./models/InventoryBalance');
 const Unit = require('./models/InventoryUnit');
 const Transaction = require('./models/InventoryTransaction');
 const allowed = (obj, keys) => Object.fromEntries(keys.filter(k => obj[k] !== undefined).map(k => [k, obj[k]]));
+const mediaUrl = value => typeof value === 'string' && /^https:\/\/res\.cloudinary\.com\//.test(value);
+const validMedia = body => {
+ if (body.photos !== undefined && (!Array.isArray(body.photos) || body.photos.length > 30 || !body.photos.every(x => x && mediaUrl(x.url)))) return false;
+ if (body.attachments !== undefined && (!Array.isArray(body.attachments) || body.attachments.length > 30 || !body.attachments.every(x => x && mediaUrl(x.url) && typeof x.name === 'string' && x.name.length <= 255))) return false;
+ return true;
+};
 const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 module.exports = function inventoryRoutes(auth, authorizeRoles) {
  const router = express.Router();
@@ -20,11 +26,13 @@ module.exports = function inventoryRoutes(auth, authorizeRoles) {
  router.get('/settings', asyncRoute(async (req, res) => res.json(await Settings.findOne({ key: 'default' }) || new Settings())));
  router.get('/transactions', asyncRoute(async (req, res) => res.json(await Transaction.find().sort({ createdAt: -1 }).limit(200).populate('item', 'partNumber name'))));
  router.post('/items', authorizeRoles('Admin', 'Editor'), asyncRoute(async (req, res) => {
-  const data = allowed(req.body, ['partNumber','name','category','description','manufacturer','model','unit','minimumStock','reorderQuantity','tracking','assetReference','machineReference','activityReference','photoUrl','attachments']);
+  if (!validMedia(req.body)) return res.status(400).json({ error: 'Invalid inventory media' });
+  const data = allowed(req.body, ['partNumber','name','category','description','manufacturer','model','unit','minimumStock','reorderQuantity','tracking','assetReference','machineReference','activityReference','photoUrl','photos','attachments','warrantyProvider','warrantyStartDate','warrantyExpiryDate']);
   res.status(201).json(await Item.create({ ...data, createdBy: req.user.id }));
  }));
  router.put('/items/:id', authorizeRoles('Admin', 'Editor'), asyncRoute(async (req, res) => {
-  const data = allowed(req.body, ['name','description','manufacturer','model','unit','minimumStock','reorderQuantity','assetReference','machineReference','activityReference','photoUrl','attachments']);
+  if (!validMedia(req.body)) return res.status(400).json({ error: 'Invalid inventory media' });
+  const data = allowed(req.body, ['name','description','manufacturer','model','unit','minimumStock','reorderQuantity','assetReference','machineReference','activityReference','photoUrl','photos','attachments','warrantyProvider','warrantyStartDate','warrantyExpiryDate']);
   const item = await Item.findByIdAndUpdate(req.params.id, { $set: data }, { new: true, runValidators: true });
   if (!item) return res.status(404).json({ error: 'Item not found' });
   res.json(item);
