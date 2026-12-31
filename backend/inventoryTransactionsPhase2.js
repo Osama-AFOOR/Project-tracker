@@ -1,4 +1,4 @@
-// Phase 2 transaction workflow. Mount BEFORE inventoryRoutes at /inventory.
+// Inventory posting and approval workflow. Mount before inventoryRoutes.
 const express = require('express');
 const mongoose = require('mongoose');
 const Item = require('./models/InventoryItem');
@@ -31,15 +31,12 @@ module.exports = function inventoryTransactionsPhase2(auth, authorizeRoles) {
    };
    if (tx.type === 'Return') {
      const original = await Transaction.findOneAndUpdate({ _id: tx.originalIssue, type: 'Issue', status: 'Posted', issueMode: 'Temporary', item: tx.item, $expr: { $lte: [{ $add: [{ $ifNull: ['$returnedQuantity', 0] }, qty] }, '$quantity'] } }, { $inc: { returnedQuantity: qty } }, { new: true, session });
-     if (!original) bad(409, 'Return exceeds the outstanding issued quantity');
+     if (!original) bad(409,'Return exceeds outstanding issued quantity');
    }
    if (tx.type === 'Receipt' || tx.type === 'Return') await adjust(tx.destinationLocation, qty);
    if (tx.type === 'Issue') await adjust(tx.sourceLocation, -qty);
    if (tx.type === 'Transfer') { await adjust(tx.sourceLocation, -qty); await adjust(tx.destinationLocation, qty); }
-   if (tx.type === 'Adjustment') {
-     const delta = tx.adjustmentDirection === 'Decrease' ? -qty : qty;
-     await adjust(tx.sourceLocation, delta);
-   }
+   if (tx.type === 'Adjustment') await adjust(tx.sourceLocation, tx.adjustmentDirection === 'Decrease' ? -qty : qty);
  }
  const requiredApproval = (settings,type) => ({ Receipt: settings.requireReceiptApproval, Issue: settings.requireIssueApproval, Return: settings.requireReceiptApproval, Transfer: settings.requireTransferApproval, Adjustment: settings.requireAdjustmentApproval })[type];
  router.post('/transactions/submit', submitter, wrap(async (req,res) => {
@@ -53,6 +50,8 @@ module.exports = function inventoryTransactionsPhase2(auth, authorizeRoles) {
    if (b.type === 'Issue' && b.issueMode === 'Temporary' && (!b.expectedReturnDate || Number.isNaN(Date.parse(b.expectedReturnDate)))) bad(400,'Expected return date required');
    if (b.type === 'Adjustment' && req.user.role !== 'Admin') bad(403,'Only Admin can adjust stock');
    if (b.type === 'Adjustment' && !['Increase','Decrease'].includes(b.adjustmentDirection)) bad(400,'Select adjustment direction');
+   // Opening stock is an ordinary receipt with a reference note, never a direct balance edit.
+   if (b.openingStock && b.type !== 'Receipt') bad(400,'Opening stock must be a receipt');
    const srcNeeded = ['Issue','Transfer','Adjustment'].includes(b.type);
    const dstNeeded = ['Receipt','Return','Transfer'].includes(b.type);
    if (srcNeeded && !objectId(b.sourceLocation)) bad(400,'Source location required');
@@ -77,18 +76,14 @@ module.exports = function inventoryTransactionsPhase2(auth, authorizeRoles) {
      workforceRecordId: objectId(b.workforceRecordId) ? b.workforceRecordId : undefined,
      activityId: String(b.activityId || '').slice(0,100),
      assetReference: String(b.assetReference || '').slice(0,200), machineReference: String(b.machineReference || '').slice(0,200),
-     notes: String(b.notes || '').slice(0,1000), requestedBy: req.user.id
+     notes: `${b.openingStock ? '[Opening Stock] ' : ''}${String(b.notes || '')}`.slice(0,1000), requestedBy: req.user.id
    };
    let result;
    const session = await mongoose.startSession();
    try {
      await session.withTransaction(async () => {
        const [created] = await Transaction.create([{ ...data, status: needsApproval ? 'Pending' : 'Draft' }], { session });
-       if (!needsApproval) {
-         await apply(created,session);
-         created.status = 'Posted'; created.postedAt = new Date();
-         await created.save({ session });
-       }
+       if (!needsApproval) { await apply(created,session); created.status = 'Posted'; created.postedAt = new Date(); await created.save({ session }); }
        result = created;
      });
    } finally { await session.endSession(); }
