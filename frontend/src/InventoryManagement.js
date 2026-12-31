@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import InventoryItemDetails from './InventoryItemDetails';
 const API = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 const box = { background: '#fff', padding: 18, borderRadius: 12, boxShadow: '0 2px 10px #10243a15' };
 const field = { padding: 10, border: '1px solid #cbd5e1', borderRadius: 7, minWidth: 0 };
@@ -10,6 +11,8 @@ export default function InventoryManagement({ token, role, onBack }) {
  const [opening,setOpening] = useState({ location: '', quantity: '' });
  const [photoFiles,setPhotoFiles] = useState([]), [documentFiles,setDocumentFiles] = useState([]);
  const [lightbox,setLightbox] = useState('');
+ const [selectedItemId,setSelectedItemId] = useState(null);
+ const returnScroll = useRef(0);
  const uploadMedia = async (file, isPhoto) => {
   const formData = new FormData(); formData.append(isPhoto ? 'image' : 'file',file);
   const response = await fetch(`${API}${isPhoto ? '/inventory/upload-photo' : '/upload-attachment'}`, { method:'POST', headers:{Authorization:token}, body:formData });
@@ -54,8 +57,11 @@ export default function InventoryManagement({ token, role, onBack }) {
   } catch(err) { setError(err.message); } finally { setBusy(false); }
  };
  const startEdit = item => { setForm({...empty,...item}); setEditingId(item._id); setOpening({location:'',quantity:''}); setPhotoFiles([]); setDocumentFiles([]); setTab('register'); };
+ const openDetails = id => { returnScroll.current = window.scrollY; setSelectedItemId(id); window.scrollTo(0,0); };
+ const backFromDetails = () => { setSelectedItemId(null); requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:returnScroll.current,behavior:'instant'}))); };
+ const selectedItem = items.find(i=>i._id===selectedItemId);
  const breakdown = itemId => balances.filter(b => String(b.item?._id || b.item) === String(itemId));
- return <div style={{padding:'clamp(12px,3vw,28px)',background:'#f3f6fa',color:'#17324d',minHeight:400}}>
+ return <><div style={{display:selectedItemId?'none':'block',padding:'clamp(12px,3vw,28px)',background:'#f3f6fa',color:'#17324d',minHeight:400}}>
   <div style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'center',justifyContent:'space-between'}}><h2>Spare Parts, Tools & Equipment</h2>{onBack && <button type="button" style={button} onClick={onBack}>Back</button>}</div>
   <div style={{display:'flex',flexWrap:'wrap',gap:8,marginBottom:20}}>{[['overview','Overview'],['register','Inventory Register'],['history','Transaction History']].map(([id,label])=><button type="button" key={id} style={{...button,background:tab===id?'#17436c':'#64748b'}} onClick={()=>setTab(id)}>{label}</button>)}</div>
   {lightbox && <div role="dialog" aria-label="Photo preview" onClick={()=>setLightbox('')} style={{position:'fixed',inset:0,background:'#000c',zIndex:1000,display:'grid',placeItems:'center',padding:20}}><button type="button" onClick={()=>setLightbox('')} style={{position:'absolute',top:20,right:20}}>Close</button><img src={lightbox} alt="Full size inventory item" style={{maxWidth:'95%',maxHeight:'85vh',objectFit:'contain'}}/></div>}
@@ -87,10 +93,12 @@ export default function InventoryManagement({ token, role, onBack }) {
      <div style={{gridColumn:'1/-1',display:'flex',gap:10}}><button style={button} disabled={busy} type="submit">{editingId?'Save Changes':'Add Item'}</button>{editingId&&<button type="button" style={button} onClick={()=>{setEditingId(null);setForm(empty);setOpening({location:'',quantity:''});}}>Cancel</button>}</div>
     </form>}
     <section style={box}><h3>Inventory Register</h3><input aria-label="Search inventory" placeholder="Search part number, name or category" style={{...field,width:'100%',boxSizing:'border-box',marginBottom:14}} value={search} onChange={e=>setSearch(e.target.value)}/>
-     <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',textAlign:'left'}}><thead><tr>{['Part Number','Name','Category','Tracking','Total Stock','Minimum','Actions'].map(x=><th key={x} style={{padding:10,borderBottom:'1px solid #cbd5e1'}}>{x}</th>)}</tr></thead><tbody>{filtered.map(i=><React.Fragment key={i._id}><tr><td style={{padding:10}}>{(i.photos?.[0]?.url||i.photoUrl)&&<img src={i.photos?.[0]?.url||i.photoUrl} alt={i.name} onClick={()=>setLightbox(i.photos?.[0]?.url||i.photoUrl)} style={{width:48,height:48,objectFit:'cover',cursor:'pointer',verticalAlign:'middle',marginRight:8}}/>}{i.partNumber}</td><td>{i.name}</td><td>{i.category}</td><td>{i.tracking}</td><td>{stock[i._id]||0}</td><td>{i.minimumStock||0}</td><td>{canEdit&&<button type="button" style={button} onClick={()=>startEdit(i)}>Edit</button>}</td></tr><tr><td colSpan="7" style={{padding:'0 10px 14px',borderBottom:'1px solid #e2e8f0'}}><strong>Locations:</strong> {breakdown(i._id).length?breakdown(i._id).map(b=><span key={b._id} style={{display:'inline-block',margin:'5px 12px 0 0'}}>{b.location?.name||locations.find(l=>l._id===b.location)?.name||'Unknown'}: {b.quantity||0} available, {b.reserved||0} reserved</span>):'No posted stock at any location'}</td></tr><tr><td colSpan="7" style={{padding:10}}>{(i.photos||[]).map((x,j)=><img key={j} src={x.url} alt={`${i.name} ${j+1}`} onClick={()=>setLightbox(x.url)} style={{width:52,height:52,objectFit:'cover',marginRight:6,cursor:'pointer'}}/>)} {(i.attachments||[]).map((x,j)=><span key={j} style={{marginRight:12}}><a href={x.url} target="_blank" rel="noopener noreferrer">{x.name}</a> ({x.documentType||'Document'})</span>)}</td></tr></React.Fragment>)}</tbody></table>{filtered.length===0&&<p>No matching items.</p>}</div>
+     <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',textAlign:'left'}}><thead><tr>{['Part Number','Name','Category','Tracking','Total Stock','Minimum','Actions'].map(x=><th key={x} style={{padding:10,borderBottom:'1px solid #cbd5e1'}}>{x}</th>)}</tr></thead><tbody>{filtered.map(i=><React.Fragment key={i._id}><tr><td style={{padding:10}}>{(i.photos?.[0]?.url||i.photoUrl)&&<img src={i.photos?.[0]?.url||i.photoUrl} alt={i.name} onClick={()=>setLightbox(i.photos?.[0]?.url||i.photoUrl)} style={{width:48,height:48,objectFit:'cover',cursor:'pointer',verticalAlign:'middle',marginRight:8}}/>}{i.partNumber}</td><td>{i.name}</td><td>{i.category}</td><td>{i.tracking}</td><td>{stock[i._id]||0}</td><td>{i.minimumStock||0}</td><td><button type="button" style={button} onClick={()=>openDetails(i._id)}>View Details</button>{' '}{canEdit&&<button type="button" style={button} onClick={()=>startEdit(i)}>Edit</button>}</td></tr><tr><td colSpan="7" style={{padding:'0 10px 14px',borderBottom:'1px solid #e2e8f0'}}><strong>Locations:</strong> {breakdown(i._id).length?breakdown(i._id).map(b=><span key={b._id} style={{display:'inline-block',margin:'5px 12px 0 0'}}>{b.location?.name||locations.find(l=>l._id===b.location)?.name||'Unknown'}: {b.quantity||0} available, {b.reserved||0} reserved</span>):'No posted stock at any location'}</td></tr><tr><td colSpan="7" style={{padding:10}}>{(i.photos||[]).map((x,j)=><img key={j} src={x.url} alt={`${i.name} ${j+1}`} onClick={()=>setLightbox(x.url)} style={{width:52,height:52,objectFit:'cover',marginRight:6,cursor:'pointer'}}/>)} {(i.attachments||[]).map((x,j)=><span key={j} style={{marginRight:12}}><a href={x.url} target="_blank" rel="noopener noreferrer">{x.name}</a> ({x.documentType||'Document'})</span>)}</td></tr></React.Fragment>)}</tbody></table>{filtered.length===0&&<p>No matching items.</p>}</div>
     </section>
    </div>}
    {tab==='history' && <section style={box}><h3>Transaction History</h3><div style={{overflowX:'auto'}}><table style={{width:'100%',textAlign:'left'}}><thead><tr>{['Date','Item','Type','Issue Mode','Quantity','Status'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{transactions.map(t=><tr key={t._id}><td>{new Date(t.createdAt).toLocaleDateString()}</td><td>{t.item?.name||'Unknown'}</td><td>{t.type}</td><td>{t.issueMode||'-'}</td><td>{t.quantity}</td><td>{t.status}</td></tr>)}</tbody></table></div>{transactions.length===0&&<p>No transactions yet.</p>}</section>}
   </>}
- </div>;
+ </div>
+ {selectedItemId && <InventoryItemDetails item={selectedItem} items={filtered} balances={balances} transactions={transactions} locations={locations} onSelectItem={item=>setSelectedItemId(item._id)} onBack={backFromDetails}/>}
+ </>;
 }
